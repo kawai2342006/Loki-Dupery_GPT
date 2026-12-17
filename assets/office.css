@@ -799,8 +799,6 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
 .roster>header button{margin-left:auto;width:40px;height:38px;color:var(--ink-muted)}
 .roster small{font:600 12px var(--font-mono);color:var(--ink-muted)}
 .roster-list{padding:6px 8px 12px;overflow-y:auto;min-height:0;scrollbar-width:thin;scrollbar-color:var(--border-hi) transparent}
-.sus-group header{display:flex;gap:6px;align-items:center;font-size:12px;font-weight:700;padding:5px 0}
-.sus-group header:after{content:'';height:1px;background:currentColor;opacity:.26;flex:1}
 .legend{font-size:13px;color:var(--ink-dim);padding-bottom:8px}
 .legend span:first-child{color:var(--und)}.legend span:nth-child(2){color:var(--good)}.legend span:nth-child(3){color:var(--tra)}
 /* A fixed board coordinate system keeps annotations registered to their room. */
@@ -816,14 +814,6 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
 .door-face i{position:absolute;right:7%;top:47%;width:8%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 26%,#ffecb6,#c6904d 70%,#785021);box-shadow:0 2px 3px #000a}
 .door-plate{position:absolute;top:16%;border-radius:3px;min-width:52%;padding:2% 4%;line-height:1.1;background:linear-gradient(115deg,#b2925d,#f5dda8 48%,#d9af6e);color:#20252a;box-shadow:0 2px 3px #040e16b3,inset 0 0 0 1px #fce1a950;text-shadow:0 1px #fff5;font:800 16px/1.15 var(--serif);font-size:clamp(12px,23cqw,32px);letter-spacing:.025em;font-variant-numeric:tabular-nums}
 .door-label{position:absolute;bottom:7%;max-width:92%;padding:2px 5px;background:#0c191ff2;border-radius:3px;font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tile.location{font-weight:700;background:radial-gradient(circle at 50% 30%,#574433,#30291f);color:var(--gold);border-color:#b8915c}
-.tile.location::before,.tile.location::after{position:absolute;content:'';height:6%;left:0;right:0;background:repeating-linear-gradient(-55deg,#d9ad64 0px,#d9ad64 5px,#262420 5px,#262420 10px)}
-.tile.location::before{top:0}.tile.location::after{bottom:0}
-.tile.loc-blood{background:#321d21;color:var(--und);border-color:#a0514d}
-.tile.loc-clock{background:#242a37;color:#f7da9b;border-color:#867758}
-.loc-clock .t-glyph .ic,.loc-blood .t-glyph .ic,.loc-crime .t-glyph .ic{width:100%;height:100%;stroke-width:1.55}
-.t-glyph{display:grid;place-items:center;width:44%;aspect-ratio:1}
-.t-glyph .art{width:100%;height:100%;font-size:22px;font-size:28cqw}
 .t-name{font-weight:800;font-size:12px;font-size:clamp(9px,16cqw,18px);max-width:98%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;line-height:1.36}
 .exposed{color:var(--script);background:linear-gradient(154deg,#faf3e5,#ddd4c1);border-color:#c7bfae;border-radius:4px}
 .t-addr{position:absolute;font:bold 11px var(--font-mono);font-size:clamp(9px,13cqw,16px);top:4%;left:4%;color:#252f32;z-index:1}
@@ -953,7 +943,6 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
  .roster>header{flex:none;min-height:34px;padding-left:9px;font-size:13px}
  .roster>header button{height:34px;width:34px}
  .roster-list{padding:3px 6px 8px}
- .sus-group header{font-size:11.5px;padding-block:4px}
 }
 @media(orientation:landscape) and (min-width:540px) and (max-height:505px){
  .game-shell{--bar:44px;--pad:7px}
@@ -1011,7 +1000,6 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
  .ratios span{font-size:14px;padding:3px 9px}
  .rep,.rep b{font-size:15px}.time{font-size:19px}
  .roster-list{padding:8px}
- .sus-group header{font-size:13px}
  .roster>header{font-size:15px;min-height:44px}
  .inspect-info span{display:inline;font-size:12px}
  .color-row{grid-template-columns:repeat(8,minmax(0,1fr))}
@@ -1130,7 +1118,6 @@ input.codex-search,select.codex-search{font-size:16px}
 }
 @media(prefers-reduced-motion:no-preference){
  .modal-sheet{animation:sheetIn .14s ease-out}
- .tile.selected.location .t-glyph{animation:reveal .19s ease-out}
  .ringing .ic{animation:chime .5s ease-in-out 2}
  @keyframes sheetIn{from{opacity:.4;transform:translateY(6px)}}
  @keyframes reveal{from{opacity:.45;transform:scale(.85)}}
@@ -1247,9 +1234,6 @@ input.codex-search,select.codex-search{font-size:16px}
 .roster-controls .legend span:nth-of-type(1){color:var(--und)}
 .roster-controls .legend span:nth-of-type(2){color:var(--good)}
 .roster-controls .legend span:nth-of-type(3){color:var(--tra)}
-.roster-compact .sus-group header{padding:2px 0;line-height:16px;gap:4px;font-size:11.5px}
-.sus-group header small{font:600 11px var(--font-mono);color:inherit;opacity:.85}
-.sus-group+.sus-group{margin-top:3px}
 .roster-chips,.roster-single{display:grid;gap:4px}
 .roster-single{grid-template-columns:minmax(0,1fr);padding:3px 0}
 .roster-chips{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1287,7 +1271,6 @@ input.codex-search,select.codex-search{font-size:16px}
  .roster-guide{font-size:10px}
 }
 @container(min-width:215px){
- .roster-compact .sus-group header{font-size:12.5px;padding-block:4px}
  .roster-chips .roster-person{min-height:35px}
  .roster-chips .roster-icon{width:20px;height:20px}
  .roster-line .roster-person{font-size:14px;min-height:43px}
@@ -1302,12 +1285,9 @@ input.codex-search,select.codex-search{font-size:16px}
  .roster-list{padding:1px 4px 4px}
  .roster-chips{gap:3px}
  .roster .roster-chips .roster-person{min-height:29px}
- .roster .roster-compact .sus-group header{padding:2px 0}
- .roster .sus-group+.sus-group{margin-top:2px}
 }
 @media(orientation:landscape) and (max-height:359px){
  .roster .roster-chips .roster-person{min-height:27px}
- .roster .roster-compact .sus-group header{padding-block:1px}
 }
 
 /* A single continuous underline independent of font descenders and punctuation. */
@@ -1469,3 +1449,36 @@ input.codex-search,select.codex-search{font-size:16px}
  .demo-action{margin:0;padding:0 0 0 14px;border-top:0;border-left:1px solid var(--border)}
  .modal-offline .travel{font-size:13px}
 }
+/* Full-bleed illustrated locations. One shared 3:1 atlas. */
+.tile.location{background:#121f28;border-color:#be9156;color:#ffe3a8}
+.tile.loc-clock{background:#112337;border-color:#6093ae;color:#d1efff}
+.tile.loc-blood{background:#32191f;border-color:#b75855;color:#ffb6a8}
+.place-view{position:relative;overflow:hidden;display:grid;place-items:center;width:100%;height:100%;pointer-events:none}
+.place-view img{position:absolute;display:block;top:0;left:0;width:300%;max-width:none;height:100%;pointer-events:none}
+.place-view.loc-clock img{left:-100%}
+.place-view.loc-blood img{left:-200%}
+.place-view>.ic{width:48%;height:48%;margin-bottom:15%}
+.tile.location .place-view{position:absolute;inset:0}
+.tile.location .t-name{position:absolute;inset:auto 0 0;max-width:100%;color:inherit;font-family:var(--serif);font-weight:800;line-height:1.25;letter-spacing:.055em;padding:17% 0 5%;background:linear-gradient(transparent,#040c12cf 50%,#040c12f0);text-shadow:0 1px 3px #000;font-size:clamp(9px,15cqw,20px);z-index:1}
+.tile.location.ringing .t-name{color:#ffe4a5}
+.tile.location .ring-sign{position:absolute;top:4%;right:4%;display:grid;place-items:center;width:23%;aspect-ratio:1;border-radius:50%;background:#f8d586;color:#142330}
+.tile.location .ring-sign .ic{width:76%;height:76%}
+.insp-glyph:has(.place-view){width:46px;height:46px}
+.insp-glyph .place-view{border-radius:7px}
+.file-card.silent .file-person{inset:17% 2% 4%;flex-direction:column;gap:7%}
+.file-card.silent .file-symbol{width:42%;max-width:74px}
+.file-card.silent .file-symbol .art{font-size:26cqw}
+.file-card.silent .file-name{font-size:clamp(9px,16cqw,22px)}
+.file-card.silent .name-5 .file-name{font-size:clamp(8px,15cqw,20px)}
+@container (max-width:65px){
+ .file-card.silent .file-person{inset:24% 2% 5%;gap:5%}
+ .file-card.silent .file-symbol{width:38%}
+}
+.dead-info{font-size:12px;color:var(--ink-dim);margin-top:6px}
+.roster-chips{padding:4px 0}
+@media(orientation:landscape) and (min-height:360px) and (max-height:505px){
+ .roster .roster-chips .roster-person{min-height:33px}
+}
+.tile.location.selected{border-color:#f7cf79}
+.tile.location.highlighted{border-color:#a7edf8}
+.tile.location.target-valid{border-color:#62d2ff}

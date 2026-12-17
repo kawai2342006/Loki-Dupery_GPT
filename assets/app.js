@@ -703,14 +703,11 @@ function renderSuspectsDrawer(g) {
     </button>`;
     return single?`<div class="roster-line">${button}<button class="profile-shortcut" aria-label="${esc(r.zh)}的角色資料" onclick="openRoleModal('${id}')">${icon('info')}</button></div>`:button;
   };
-  const ids=g.visibleSuspects.filter(id=>ROLES[id]);
+  // Never expose insertion order. Active roles enter the underlying set before decoys.
+  const visible=new Set(g.visibleSuspects);
+  const ids=ROLE_LIST.filter(r=>visible.has(r.id)).map(r=>r.id);
   if(single) return `<div class="roster-single">${ids.map(renderPerson).join('')}</div>`;
-  return `<div class="roster-compact">${Object.keys(CLASS_META).map(cls=>{
-    const group=ids.filter(id=>ROLES[id].cls===cls);
-    if(!group.length) return '';
-    return `<section class="sus-group cls-${cls}"><header>${getClassZh(cls)} <small>${group.length}</small></header>
-      <div class="roster-chips">${group.map(renderPerson).join('')}</div></section>`;
-  }).join('')}</div>`;
+  return `<div class="roster-chips">${ids.map(renderPerson).join('')}</div>`;
 }
 
 // Let Safari handle scrolling. A hold, a cancelled touch or a drag must
@@ -1323,25 +1320,26 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
   const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
   const obscured=tile.obscured&&!g.revealAll;
-  const mini=tile.dead&&!g.revealAll?'已死亡':statement?
-    (obscured?obscureText(statement.text):statement.text):
-    tile.arrested?'已逮捕':action?'可發動技能':tile.abilityUsed&&tile.investigated?'已使用技能':'尚未發言';
+  const mini=statement && (!tile.dead || g.revealAll)
+    ? (obscured?obscureText(statement.text):statement.text).trim() : '';
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
       ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
   }else if(isLoc){
-    face=`<span class="t-glyph">${visualArt(vis)}</span><span class="t-name">${esc(vis.name)}</span>`;
+    face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${vis.cls.includes('ringing')?`<span class="ring-sign">${icon('bell')}</span>`:''}`;
   }else{
     classes.push('file-card');
+    if(!mini) classes.push('silent');
     face=`<span class="t-addr">${addr}</span>
       <span class="file-person name-${Math.min(vis.name.length,5)}">
         <span class="file-symbol">${visualArt(vis)}</span><span class="file-name${lie}">${esc(vis.name)}</span>
       </span>
-      <span class="file-quote ${mini.length<=7?'brief':''}"><span>${esc(mini)}</span></span>`;
+      ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${esc(mini)}</span></span>`:''}`;
   }
-  const spoken=!vis.isDoor&&!isLoc?'，'+esc(mini):'';
-  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" onclick="onTileClick(${tile.idx})">
+  const spoken=!vis.isDoor&&!isLoc&&mini?'，'+esc(mini):'';
+  const condition=tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'';
+  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" onclick="onTileClick(${tile.idx})">
     ${face}${status?`<i class="t-badge ${status}">${icon(status)}</i>`:''}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
@@ -1541,7 +1539,7 @@ function renderInspector(g, tile) {
       </div>
     `;
   } else if (tile.dead && !g.revealAll) {
-    speechHtml = `<div class="speech-box obscured-speech">☠️ 該角色已死亡，生前資訊已隨之遺失且無法發動技能。</div>`;
+    speechHtml = `<p class="dead-info">生前資訊已遺失，無法發動技能。</p>`;
   } else if (tile.dead && g.revealAll && nonEmptyAnns.length > 0) {
     speechHtml = `
       <div class="speech-box">
@@ -1555,8 +1553,8 @@ function renderInspector(g, tile) {
   let truthHtml = '';
   if (g.revealAll) {
     if (tile.investigated) {
-      const liedAnns = tile.announcements.filter(a => a.wasLie && a.truthText);
-      const hasSpoken = tile.announcements.length > 0;
+      const liedAnns = nonEmptyAnns.filter(a => a.wasLie && a.truthText?.trim());
+      const hasSpoken = nonEmptyAnns.length > 0;
       if (liedAnns.length > 0) {
         truthSpeechHtml = `
           <div class="truth-speech-box">
@@ -1565,7 +1563,7 @@ function renderInspector(g, tile) {
           </div>
         `;
       } else if (hasSpoken) {
-        const hasNonTrivial = tile.announcements.some(a => a.truthText);
+        const hasNonTrivial = nonEmptyAnns.some(a => a.truthText?.trim());
         if (hasNonTrivial) {
           truthSpeechHtml = `
             <div class="truth-speech-box">
@@ -1965,7 +1963,7 @@ function renderModal() {
   }
   else if (mod.type === 'mytho_pick') {
     const g = APP.game;
-    const innos = g.suspectList.filter(id => ROLES[id] && ROLES[id].cls === 'Innocent' && id !== 'Mythomaniac');
+    const innos = ROLE_LIST.filter(r=>r.cls==='Innocent' && r.id!=='Mythomaniac' && g.suspectList.includes(r.id)).map(r=>r.id);
     title = '選擇假扮目標';
     body = `
       <div class="dim" style="font-size:12px;margin-bottom:10px">從本案嫌疑名單選擇一個老實人身份，你將立即假扮成該角色：</div>
@@ -2340,7 +2338,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='94d3209bd1a1';
+const offlineBuild='9f4c7d40488a';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
@@ -2353,7 +2351,7 @@ function reportOffline(next){
 }
 function offlineDetail(){
   const message={
-    ready:'已在本機確認遊戲程式、首頁插畫和 81 張角色圖示。出發前，請開飛行模式並關閉 Wi-Fi，再由主畫面重開遊戲一次。',
+    ready:'已在本機確認遊戲程式、首頁插畫、地點插畫和 81 張角色圖示。出發前，請開飛行模式並關閉 Wi-Fi，再由主畫面重開遊戲一次。',
     waiting:'正在檢查本機檔案。首次使用請保持連線，直至顯示「離線就緒」。',
     partial:'遊戲已備妥，部分圖片尚未下載。缺少的角色圖會以表情符號代替。請連線後重新檢查。',
     failed:'尚未確認可離線啟動。請在有網絡時由原本的 HTTPS 網址重開。若已更新網站，請先關閉舊分頁。'
@@ -2382,7 +2380,7 @@ async function verifyFlight(repair){
     if(!(await caches.keys()).includes(name))throw Error('version pending');
     const cache=await caches.open(name);
     const core=['index.html','assets/app.js','assets/symbols.js','assets/engine.js','assets/office.css'];
-    const art=['assets/office.webp', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
+    const art=['assets/office.webp','assets/locations.webp', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
     const entries=new Set((await cache.keys()).map(request=>request.url));
     const local=file=>new URL(file,base).href;
     const missing=core.concat(art).filter(file=>!entries.has(local(file)));

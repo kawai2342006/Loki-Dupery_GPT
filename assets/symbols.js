@@ -51,8 +51,14 @@ function roleArt(r){
   const slug = r.id.toLowerCase().replace(/ /g,'-');
   return `<span class="art"><img width="64" height="64" src="./assets/roles/${slug}.svg" alt="" draggable="false" onerror="artFailures.add('${r.id}');this.remove()">${fallback}</span>`;
 }
+const locationAtlas='./assets/locations.webp';
 function visualArt(vis){
   if (vis.roleId) return roleArt(vis.roleId);
   const type = {'🔍':'search','🔔':'bell','🕰️':'tower','🩸':'blood','☠️':'skull','🔒':'lock','⛓️':'chain','🌫️':'fog'}[vis.glyph];
+  const place=vis.cls?.split(' ')[0];
+  if(['loc-crime','loc-clock','loc-blood'].includes(place)){
+    const image=artFailures.has('atlas')?'':`<img src="${locationAtlas}" alt="" draggable="false" onerror="artFailures.add('atlas');this.remove()">`;
+    return `<span class="place-view ${place}" aria-hidden="true">${icon(type)}${image}</span>`;
+  }
   return icon(type || 'door');
 }
