@@ -1,0 +1,139 @@
+// Scoped to the current Pages folder. Only app files listed below are served.
+const prefix='dupery-office:'+self.registration.scope+':';
+const nameOfCache=prefix+'38f9c6f3c8bf';
+const shell=['index.html','assets/engine.js','assets/app.js','assets/symbols.js','assets/office.css'];
+const pictures=[
+  "assets/badge.svg",
+  "assets/icon-192.png",
+  "assets/icon-512.png",
+  "assets/office.webp",
+  "assets/roles/accountant.svg",
+  "assets/roles/alerter.svg",
+  "assets/roles/artist.svg",
+  "assets/roles/assassin.svg",
+  "assets/roles/bad-cop.svg",
+  "assets/roles/barkeep.svg",
+  "assets/roles/belfry.svg",
+  "assets/roles/blood-hound.svg",
+  "assets/roles/bounty-hunter.svg",
+  "assets/roles/broker.svg",
+  "assets/roles/casanova.svg",
+  "assets/roles/charmer.svg",
+  "assets/roles/chatter-box.svg",
+  "assets/roles/cleanup-crew.svg",
+  "assets/roles/clock-maker.svg",
+  "assets/roles/conman.svg",
+  "assets/roles/copycat.svg",
+  "assets/roles/critic.svg",
+  "assets/roles/detractor.svg",
+  "assets/roles/doppelganger.svg",
+  "assets/roles/drunkard.svg",
+  "assets/roles/empath.svg",
+  "assets/roles/fall-guy.svg",
+  "assets/roles/fearmonger.svg",
+  "assets/roles/fugitive.svg",
+  "assets/roles/gargoyle.svg",
+  "assets/roles/gentleman.svg",
+  "assets/roles/good-cop.svg",
+  "assets/roles/gossip.svg",
+  "assets/roles/hermit.svg",
+  "assets/roles/hitman.svg",
+  "assets/roles/iconographer.svg",
+  "assets/roles/idol.svg",
+  "assets/roles/interceptor.svg",
+  "assets/roles/jinx.svg",
+  "assets/roles/journalist.svg",
+  "assets/roles/judge.svg",
+  "assets/roles/kingpin.svg",
+  "assets/roles/landlord.svg",
+  "assets/roles/librarian.svg",
+  "assets/roles/maid.svg",
+  "assets/roles/mailman.svg",
+  "assets/roles/mathematician.svg",
+  "assets/roles/milkman.svg",
+  "assets/roles/mobster.svg",
+  "assets/roles/mole.svg",
+  "assets/roles/mythomaniac.svg",
+  "assets/roles/partner.svg",
+  "assets/roles/plant.svg",
+  "assets/roles/poisoner.svg",
+  "assets/roles/politician.svg",
+  "assets/roles/preacher.svg",
+  "assets/roles/priest.svg",
+  "assets/roles/private-eye.svg",
+  "assets/roles/publisher.svg",
+  "assets/roles/recruiter.svg",
+  "assets/roles/reporter.svg",
+  "assets/roles/researcher.svg",
+  "assets/roles/romantic.svg",
+  "assets/roles/sawbones.svg",
+  "assets/roles/scoundrel.svg",
+  "assets/roles/scrambler.svg",
+  "assets/roles/serial-killer.svg",
+  "assets/roles/skeptic.svg",
+  "assets/roles/smoker.svg",
+  "assets/roles/sniper.svg",
+  "assets/roles/spectre.svg",
+  "assets/roles/stalker.svg",
+  "assets/roles/strangler.svg",
+  "assets/roles/surgeon.svg",
+  "assets/roles/tailor.svg",
+  "assets/roles/teacher.svg",
+  "assets/roles/therapist.svg",
+  "assets/roles/travel-agent.svg",
+  "assets/roles/vigilante.svg",
+  "assets/roles/wanderer.svg",
+  "assets/roles/wannabe.svg",
+  "assets/roles/watchmaker.svg",
+  "assets/roles/weatherman.svg",
+  "assets/roles/witness.svg",
+  "assets/roles/youngster.svg",
+  "assets/touch.png",
+  "office.webmanifest"
+];
+const localURL=file=>new URL(file,self.registration.scope).href;
+const shellURLs=new Set(shell.map(localURL));
+const artURLs=new Set(pictures.map(localURL));
+async function prepare(){
+  const cache=await caches.open(nameOfCache);
+  await cache.addAll(shell.map(file=>new Request(localURL(file),{cache:'reload'})));
+  // Missing artwork must never prevent the game from being installed.
+  for(let i=0;i<pictures.length;i+=8){
+    await Promise.all(pictures.slice(i,i+8).map(async file=>{
+      try{ await cache.add(new Request(localURL(file),{cache:'reload'})); }catch{}
+    }));
+  }
+}
+self.addEventListener('install',event=>event.waitUntil(prepare()));
+self.addEventListener('activate',event=>event.waitUntil((async()=>{
+  const keys=await caches.keys();
+  await Promise.all(keys.filter(key=>key.startsWith(prefix)&&key!==nameOfCache).map(key=>caches.delete(key)));
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',event=>{
+  if(event.request.method!=='GET')return;
+  const url=new URL(event.request.url);
+  if(url.origin!==self.location.origin)return;
+  url.search=''; url.hash='';
+  const file=url.href===self.registration.scope?localURL('index.html'):url.href;
+  if(!shellURLs.has(file)&&!artURLs.has(file))return;
+  event.respondWith((async()=>{
+    const cache=await caches.open(nameOfCache);
+    if(artURLs.has(file)){
+      const hit=await cache.match(file);
+      if(hit)return hit;
+    }
+    try{
+      const live=await fetch(event.request);
+      if(live.ok){
+        try{await cache.put(file,live.clone())}catch{}
+        return live;
+      }
+      return (await cache.match(file))||live;
+    }catch(err){
+      const copy=await cache.match(file);
+      if(copy)return copy;
+      throw err;
+    }
+  })());
+});
