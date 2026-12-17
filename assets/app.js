@@ -1826,32 +1826,77 @@ function renderNotices(g,run,pa){
   }
   return g.judgeLocked?'<div class="banner banner-judge">法官封鎖調查，須先逮捕一人</div>':'';
 }
+function fmtRoleNameHtml(roleId) {
+  const r = ROLES[roleId];
+  if (!r) return esc(roleId);
+  return `<b class="rv-cls-${r.cls}">${esc(r.zh)}</b>`;
+}
+function getTruthReviewLines(tile) {
+  const lines = [];
+  const m = tile.meta || {};
+  if (m.barkeepTargetAddr) lines.push(`我把 #${m.barkeepTargetAddr} 變成了${fmtRoleNameHtml('Drunkard')}。`);
+  if (m.turnedAddrs?.length) lines.push(`我策反了 ${m.turnedAddrs.map(a => '#' + a).join('、')}。`);
+  if (m.recruitedAddrs?.length) lines.push(`我招募了 ${m.recruitedAddrs.map(a => '#' + a).join('、')}。`);
+  const taintedTargets = uniq([...(m.taintedAddrs || []), ...(m.bhTargetAddr ? [m.bhTargetAddr] : [])]);
+  if (taintedTargets.length) lines.push(`我玷汙了 ${taintedTargets.map(a => '#' + a).join('、')}。`);
+  const obscuredTargets = uniq([...(m.obscuredAddr ? [m.obscuredAddr] : []), ...(m.obscuredAddrs || [])]);
+  if (obscuredTargets.length) lines.push(`我遮蔽了 ${obscuredTargets.map(a => '#' + a).join('、')}。`);
+  if (m.lockedAddr) lines.push(`我鎖住了 #${m.lockedAddr}。`);
+  if (m.wannabeTargetAddr) lines.push(`我揭露了 #${m.wannabeTargetAddr}。`);
+  if (m.convertedAddrs?.length) lines.push(`我轉化了 ${m.convertedAddrs.map(a => '#' + a).join('、')}。`);
+
+  if (m.abilityDisguise?.roleId) {
+    const tgt = m.abilityDisguise.targetAddr ? `（#${m.abilityDisguise.targetAddr}）` : '';
+    lines.push(`我偽裝成了${fmtRoleNameHtml(m.abilityDisguise.roleId)}${tgt}。`);
+  } else if (tile.pretends && tile.shownRole && tile.shownRole !== tile.realRole) {
+    lines.push(`我偽裝成了${fmtRoleNameHtml(tile.shownRole)}。`);
+  } else if (m.plantDisguise && m.plantDisguise !== tile.realRole) {
+    lines.push(`我偽裝成了${fmtRoleNameHtml(m.plantDisguise)}。`);
+  }
+  if (tile.fakeRevealRole) lines.push(`我假扮成${fmtRoleNameHtml(tile.fakeRevealRole)}。`);
+  if (tile.transformedFrom && lines.length < 2 && !m.barkeepCreated) {
+    lines.push(`原為${fmtRoleNameHtml(tile.transformedFrom)}。`);
+  }
+  return lines;
+}
+function renderTruthMarks(tile) {
+  const parts = [];
+  if (tile.obscured) parts.push(truthObscuredArt());
+  if (tile.tainted) parts.push(truthTaintArt());
+  if (tile.dead) parts.push(truthSkullArt());
+  else if (tile.arrested) parts.push(truthCuffsArt());
+  return parts.length ? `<span class="truth-marks">${parts.join('')}</span>` : '';
+}
 function renderTile(g,tile,highlights,pa,actor,cfg){
   if(tile.type==='empty') return '<div class="tile empty" aria-hidden="true"></div>';
   const vis=getTileVisual(g,tile), isLoc=tile.type==='location', selected=g.selectedIdx===tile.idx;
+  const truthMode=Boolean(g.revealAll && !isLoc);
   const classes=['tile',isLoc?'location '+vis.cls:vis.isDoor?'door':vis.obscured?'obscured':'exposed cls-bg-'+vis.cls];
+  if(truthMode) classes.push('truth-card');
   const picked=pa&&pa.targets.includes(tile.idx);
   if(selected) classes.push('selected');
   if(highlights.includes(tile.idx)) classes.push('highlighted');
   if(pa&&isValidAbilityTarget(g,actor,tile,cfg)) classes.push('target-valid');
   if(picked) classes.push('target-picked');
-  if(tile.dead){ classes.push('dead'); if(_justKilled.has(tile.idx)) classes.push('just-killed'); }
-  if(tile.arrested){ classes.push('arrested'); if(_justArrested.has(tile.idx)) classes.push('just-arrested'); }
+  if(tile.dead){ classes.push('dead'); if(!truthMode && _justKilled.has(tile.idx)) classes.push('just-killed'); }
+  if(tile.arrested){ classes.push('arrested'); if(!truthMode && _justArrested.has(tile.idx)) classes.push('just-arrested'); }
   if(vis.flipped) classes.push(vis.flipDir==='evil'?'flip-evil':'flip-good');
   const addr=isLoc?'':`#${tile.addr}`;
   const action=!tile.dead&&tile.investigated&&isAbilityRoleId(tile.shownRole)&&!tile.abilityUsed&&!g.revealAll;
   const canCardAbility=g.status==='playing'&&!g.pendingAbility&&APP.toolMode==='interact'&&!tile.arrested&&action;
-  const status=action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':g.revealAll&&tile.tainted?'alert':g.revealAll&&tile.transformedFrom?'shuffle':'';
-  const seal=tile.dead?killShotArt():'';
-  const chains=tile.arrested&&!tile.dead?arrestChainsArt():'';
+  const status=truthMode?'':action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':'';
+  const seal=!truthMode&&tile.dead?killShotArt():'';
+  const chains=!truthMode&&tile.arrested&&!tile.dead?arrestChainsArt():'';
+  const truthMarks=truthMode?renderTruthMarks(tile):'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
   const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
   const obscured=tile.obscured&&!g.revealAll;
-  const rawMini=statement && (!tile.dead || g.revealAll) ? statement.text.trim() : '';
+  const rawMini=!truthMode && statement && !tile.dead ? statement.text.trim() : '';
   const mini=rawMini ? (obscured?obscureText(rawMini):rawMini) : '';
   const miniHtml=rawMini ? (obscured?renderObscuredSpeech(rawMini):esc(rawMini)) : '';
+  const reviewLines=truthMode ? getTruthReviewLines(tile) : [];
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i>${chains}</span>
@@ -1861,12 +1906,21 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
     face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${ringing?`<span class="ring-tag">響鐘中</span><span class="ring-sign" aria-hidden="true">${icon('bell')}</span>`:''}`;
   }else{
     classes.push('file-card');
-    if(!mini) classes.push('silent');
-    face=`<span class="t-addr">${addr}</span>
-      <span class="file-person name-${Math.min(vis.name.length,5)}">
-        <span class="file-symbol">${visualArt(vis)}${chains}</span><span class="file-name${lie}">${esc(vis.name)}</span>
-      </span>
-      ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${miniHtml}</span></span>`:''}`;
+    if(truthMode){
+      if(!reviewLines.length) classes.push('silent');
+      face=`<span class="t-addr">${addr}</span>
+        <span class="file-person name-${Math.min(vis.name.length,5)}">
+          <span class="file-symbol">${visualArt(vis)}</span><span class="file-name">${esc(vis.name)}</span>
+        </span>
+        ${reviewLines.length?`<span class="file-quote truth-review ${reviewLines.length>=2?'multi':''}">${reviewLines.map(l=>`<span class="rv-line">${l}</span>`).join('')}</span>`:''}`;
+    }else{
+      if(!mini) classes.push('silent');
+      face=`<span class="t-addr">${addr}</span>
+        <span class="file-person name-${Math.min(vis.name.length,5)}">
+          <span class="file-symbol">${visualArt(vis)}${chains}</span><span class="file-name${lie}">${esc(vis.name)}</span>
+        </span>
+        ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${miniHtml}</span></span>`:''}`;
+    }
   }
   const badge=status
     ?(status==='bolt'&&canCardAbility
@@ -1874,10 +1928,10 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
       :`<i class="t-badge ${status}">${icon(status)}</i>`)
     :'';
   const spoken=!vis.isDoor&&!isLoc&&mini?'，'+esc(mini):'';
-  const condition=tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'';
+  const condition=(tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'')+(truthMode&&tile.tainted?' 被玷汙':'')+(truthMode&&tile.obscured?' 被遮蔽':'');
   const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
   return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
-    ${face}${seal}${badge}
+    ${face}${seal}${truthMarks}${badge}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
@@ -2119,14 +2173,20 @@ function renderInspector(g, tile) {
     const bits = [];
     bits.push(`真實身份：<b>${esc(getRoleZh(tile.realRole))}</b>（${getClassZh(tile.realClass)} / ${tile.alignment === 'evil' ? '邪惡' : '善良'}）`);
     if (tile.transformedFrom) bits.push(`原為「${getRoleZh(tile.transformedFrom)}」被轉化`);
-    if (tile.pretends) bits.push(`假扮為「${getRoleZh(tile.shownRole)}」`);
+    if (tile.meta.barkeepTargetAddr) bits.push(`把 #${tile.meta.barkeepTargetAddr} 變成了酒鬼`);
+    if (tile.meta.abilityDisguise?.roleId) bits.push(`能力偽裝為「${getRoleZh(tile.meta.abilityDisguise.roleId)}」${tile.meta.abilityDisguise.targetAddr ? `（#${tile.meta.abilityDisguise.targetAddr}）` : ''}`);
+    else if (tile.pretends && tile.shownRole !== tile.realRole) bits.push(`假扮為「${getRoleZh(tile.shownRole)}」`);
+    else if (tile.meta.plantDisguise) bits.push(`曾假扮為「${getRoleZh(tile.meta.plantDisguise)}」`);
     if (tile.tainted) bits.push(`☣️ 被污染（來源：${tile.meta.taintedBy || '未知'}）`);
     if (tile.lies) bits.push(`口供性質：說謊`);
     if (tile.meta.actionSummary) bits.push(`技能紀錄：${tile.meta.actionSummary}`);
+    if (tile.meta.taintedAddrs?.length && !tile.meta.actionSummary) bits.push(`玷汙目標：${tile.meta.taintedAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.lockedAddr) bits.push(`房東鎖門：#${tile.meta.lockedAddr}`);
     if (tile.meta.obscuredAddr) bits.push(`幽魂模糊：#${tile.meta.obscuredAddr}`);
+    if (tile.meta.obscuredAddrs?.length) bits.push(`遮蔽目標：${tile.meta.obscuredAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.bhTargetAddr) bits.push(`賞金獵人污染目標：#${tile.meta.bhTargetAddr}`);
     if (tile.meta.wannabeTargetAddr) bits.push(`冒牌貨揭露目標：#${tile.meta.wannabeTargetAddr}`);
+    if (tile.meta.convertedAddrs?.length) bits.push(`陣營轉化目標：${tile.meta.convertedAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.turnedEvilBy) bits.push(`陣營變更：${tile.meta.turnedEvilBy}`);
     if (tile.meta.convertedBy) bits.push(`陣營轉化：${tile.meta.convertedBy}`);
     if (tile.meta.killedBy) bits.push(`死因：遭「${tile.meta.killedBy}」殺害`);
@@ -2890,7 +2950,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='e3c72b94d615';
+const offlineBuild='b4f90d6e82c1';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

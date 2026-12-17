@@ -1603,6 +1603,39 @@ input.codex-search,select.codex-search{font-size:16px}
  @keyframes blood-drip{0%{opacity:.4;transform:scaleY(0)}100%{opacity:1;transform:scaleY(1)}}
 }
 
+/* Post-game Reveal All ("檢視真相") clean review board */
+.tile.truth-card.dead .door-face,.tile.truth-card.dead .file-person,.tile.truth-card.dead .file-quote,.tile.truth-card.dead .t-addr,.tile.truth-card.arrested .file-symbol .art{filter:none;opacity:1}
+.truth-marks{position:absolute;top:2%;right:2%;z-index:5;display:flex;align-items:center;gap:1px;pointer-events:none}
+.truth-mark{width:clamp(14px,23cqw,32px);height:clamp(14px,23cqw,32px);display:block;flex:none;filter:drop-shadow(0 1px 2px #0000005c)}
+.truth-mark.mark-taint{width:clamp(16px,26cqw,36px)}
+.truth-mark.mark-cuffs{width:clamp(15px,24cqw,34px)}
+.truth-marks:has(> :nth-child(3)){gap:0}
+.truth-marks:has(> :nth-child(3)) .truth-mark{width:clamp(11px,18cqw,25px);height:clamp(11px,18cqw,25px)}
+.truth-marks:has(> :nth-child(3)) .truth-mark.mark-taint{width:clamp(13px,20.5cqw,28px)}
+.truth-mark>svg{width:100%;height:100%;display:block;overflow:visible}
+.tile.truth-card .file-person{inset:20% 3% 47%}
+.tile.truth-card.silent .file-person{inset:19% 2% 5%}
+.file-quote.truth-review{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;top:54%;padding:2% 3%;text-align:center;color:#3c352d;font-size:clamp(7.5px,9.6cqw,13.5px);line-height:1.22;font-weight:700}
+.file-quote.truth-review.multi{top:51%;font-size:clamp(7px,8.8cqw,12.5px);line-height:1.18}
+.file-quote.truth-review .rv-line{display:block;max-width:100%;overflow-wrap:anywhere}
+.rv-cls-Innocent{color:#0f6199}
+.rv-cls-Meddler{color:#b55f08}
+.rv-cls-Underling{color:#be2424}
+.rv-cls-Traitor{color:#7527b8}
+@container(max-width:72px){
+ .truth-mark{width:15px;height:15px}
+ .truth-mark.mark-taint{width:17px}
+ .truth-mark.mark-cuffs{width:16px}
+ .file-quote.truth-review{font-size:7.5px;line-height:1.14;padding:1% 2%}
+ .file-quote.truth-review.multi{font-size:7px;line-height:1.1}
+}
+@container(max-width:54px){
+ .truth-mark{width:12px;height:12px}
+ .truth-mark.mark-taint{width:14px}
+ .file-quote.truth-review{font-size:6.5px}
+}
+
+
 
 
 

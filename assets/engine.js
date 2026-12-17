@@ -1753,6 +1753,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
       victim.lies = true;
       victim.shownRole = 'Drunkard';
       victim.meta.barkeepCreated = true;
+      barkeepTile.meta.barkeepTargetAddr = victim.addr;
       state.barkeepDrunkardCreated = true;
     }
   }
@@ -1775,12 +1776,15 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   // Recruiter: All Meddlers become evil (EXCEPT Fall Guy!)
   const recruiterTile = roleTiles.find(t => t.realRole === 'Recruiter');
   if (recruiterTile) {
+    const recAddrs = [];
     for (const t of roleTiles) {
       if (t.realClass === 'Meddler' && t.realRole !== 'Fall Guy') {
         t.alignment = 'evil';
         t.meta.turnedEvilBy = '招募者';
+        recAddrs.push(t.addr);
       }
     }
+    if (recAddrs.length) recruiterTile.meta.recruitedAddrs = recAddrs;
   }
 
   // Kingpin: 1 surrounding Innocent -> evil, 1 surrounding Innocent -> tainted
@@ -1794,6 +1798,8 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
       const ta = pick(surInnos);
       ta.tainted = true;
       ta.meta.taintedBy = '頭目';
+      kingpinTile.meta.turnedAddrs = [ev.addr];
+      kingpinTile.meta.taintedAddrs = [ta.addr];
       kingpinTile.meta.actionSummary = `策反 #${ev.addr}、污染 #${ta.addr}`;
     }
   }
@@ -1832,27 +1838,33 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   const idolTile = roleTiles.find(t => t.realRole === 'Idol');
   if (idolTile) {
     const nbs = hasQ('That Smile') ? getSurroundingRoles(state, idolTile.idx) : getAdjacentRoles(state, idolTile.idx);
+    const addrs = [];
     for (const t of nbs) {
       if (t.realClass === 'Innocent') {
         t.tainted = true;
         t.meta.taintedBy = '偶像';
+        addrs.push(t.addr);
       }
     }
+    if (addrs.length) idolTile.meta.taintedAddrs = addrs;
   }
 
   // Interceptor: taints all ability Innocents in same row or column
   const interTile = roleTiles.find(t => t.realRole === 'Interceptor');
   if (interTile) {
     const ic = getCoords(interTile.idx, size);
+    const addrs = [];
     for (const t of roleTiles) {
       if (t.realClass === 'Innocent' && ROLES[t.realRole].ability) {
         const tc = getCoords(t.idx, size);
         if (tc.r === ic.r || tc.c === ic.c) {
           t.tainted = true;
           t.meta.taintedBy = '擾頻者';
+          addrs.push(t.addr);
         }
       }
     }
+    if (addrs.length) interTile.meta.taintedAddrs = addrs;
   }
 
   // Poisoner: taints 1 random surrounding Innocent
@@ -1863,6 +1875,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
       const t = pick(surInnos);
       t.tainted = true;
       t.meta.taintedBy = '下毒者';
+      poisonerTile.meta.taintedAddrs = [t.addr];
       poisonerTile.meta.actionSummary = `下毒污染了 #${t.addr}`;
     }
   }
@@ -1877,6 +1890,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
         const t = pick(nonAdj);
         t.tainted = true;
         t.meta.taintedBy = '詆毀者';
+        detractorTile.meta.taintedAddrs = [t.addr];
       }
     } else if (repSt === 'good') {
       const adj = getAdjacentRoles(state, detractorTile.idx).filter(t => t.realClass === 'Innocent');
@@ -1884,6 +1898,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
         const t = pick(adj);
         t.tainted = true;
         t.meta.taintedBy = '詆毀者';
+        detractorTile.meta.taintedAddrs = [t.addr];
       }
     }
   }
@@ -3188,12 +3203,20 @@ function investigateTile(state, idx) {
     state.maidTaintQueue--;
     tile.tainted = true;
     tile.meta.taintedBy = '女僕';
+    const maidTile = getRoleTiles(state).find(t => t.realRole === 'Maid');
+    if (maidTile) {
+      maidTile.meta.taintedAddrs = uniq([...(maidTile.meta.taintedAddrs || []), tile.addr]);
+    }
   }
 
   // Jinx obscure next!
   if (state.jinxObscureNext) {
     state.jinxObscureNext = false;
     tile.obscured = true;
+    const jinxTile = getRoleTiles(state).find(t => t.realRole === 'Jinx');
+    if (jinxTile) {
+      jinxTile.meta.obscuredAddrs = uniq([...(jinxTile.meta.obscuredAddrs || []), tile.addr]);
+    }
   }
 
   // Mark investigated
@@ -3443,6 +3466,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     if (charmer && targets.includes(charmer.idx) && (actor.realClass === 'Innocent' || actor.realClass === 'Meddler')) {
       actor.tainted = true;
       actor.meta.taintedBy = '魅惑者';
+      charmer.meta.taintedAddrs = uniq([...(charmer.meta.taintedAddrs || []), actor.addr]);
     }
   }
 
@@ -3513,6 +3537,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     } else {
       actor.shownRole = target.shownRole;
       actor.abilityUsed = false;
+      actor.meta.abilityDisguise = { roleId: target.shownRole, targetAddr: target.addr };
       const msg = fmtSpeech('doppelganger.copy', { addr: target.addr, role: getRoleZh(target.shownRole) });
       pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
       if (target.shownRole === 'Researcher') {
@@ -3541,6 +3566,7 @@ function executeAbility(state, actorIdx, rawTargets) {
       if (target.alignment !== newAlign) {
         target.alignment = newAlign;
         target.meta.convertedBy = `${getRoleZh(actor.realRole)}(#${actor.addr})`;
+        actor.meta.convertedAddrs = uniq([...(actor.meta.convertedAddrs || []), target.addr]);
       }
     }
     logAbility('👮', '好警察', msg, 'info');
@@ -3551,6 +3577,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     actor.shownRole = pickedRoleId;
     actor.pretends = true;
     actor.abilityUsed = !isAbilityRoleId(pickedRoleId);
+    actor.meta.abilityDisguise = { roleId: pickedRoleId };
     const msg = fmtSpeech('mythomaniac.copy', { role: getRoleZh(pickedRoleId) });
     pushAnnouncement(actor, msg, state.time, [], msg, false);
     if (!isAbilityRoleId(pickedRoleId) || pickedRoleId === 'Researcher') {
@@ -3587,6 +3614,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     actor.shownRole = target.shownRole;
     actor.pretends = true;
     actor.abilityUsed = !isAbilityRoleId(target.shownRole);
+    actor.meta.abilityDisguise = { roleId: target.shownRole, targetAddr: target.addr };
     const msg = fmtSpeech('stalker.copy', { addr: target.addr, role: getRoleZh(target.shownRole) });
     pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
     if (!isAbilityRoleId(target.shownRole) || target.shownRole === 'Researcher') {

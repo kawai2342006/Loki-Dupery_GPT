@@ -119,3 +119,41 @@ function killShotArt() {
     + `</g>`
     + `</svg></span>`;
 }
+
+// Post-game Reveal All ("檢視真相") comic-noir status stickers
+function truthSkullArt() {
+  return `<span class="truth-mark mark-skull" title="已身亡" aria-hidden="true"><svg viewBox="0 0 36 36">`
+    + `<g transform="rotate(-5 18 18)">`
+    + `<path fill="#ea7870" stroke="#080b0e" stroke-width="2.7" stroke-linejoin="round" d="M7 15C7 7 12 4 19 4C27 4 31 8 31 15C31 20 29 24 25 25.5V31H21.5V27.5H18.5V31H15V27.5H12.5V31H10V25C7.8 23.2 7 19.5 7 15Z"/>`
+    + `<path fill="#f5a19a" opacity=".55" d="M12 8.5C15 6.8 21 6.8 25 9C22 8.8 15.5 9.2 12 12Z"/>`
+    + `<polygon fill="#080b0e" points="10.5,14.5 16,15.5 14.8,21 10.5,19.8"/>`
+    + `<polygon fill="#080b0e" points="21.5,15.2 27,13.5 27.5,19 22.8,20.5"/>`
+    + `</g></svg></span>`;
+}
+
+function truthTaintArt() {
+  return `<span class="truth-mark mark-taint" title="被玷汙" aria-hidden="true"><svg viewBox="0 0 42 36">`
+    + `<g fill="#be8ef5" stroke="#080b0e" stroke-width="4.4" stroke-linejoin="round" stroke-linecap="round" paint-order="stroke">`
+    + `<text x="9.5" y="21" font-family="Georgia,sans-serif" font-weight="900" font-size="16" text-anchor="middle" transform="rotate(-24 9.5 15)">?</text>`
+    + `<text x="21.5" y="29" font-family="Georgia,sans-serif" font-weight="900" font-size="28" text-anchor="middle" transform="rotate(4 21.5 18)">?</text>`
+    + `<text x="33" y="29.5" font-family="Georgia,sans-serif" font-weight="900" font-size="15.5" text-anchor="middle" transform="rotate(28 33 24)">?</text>`
+    + `</g></svg></span>`;
+}
+
+function truthCuffsArt() {
+  return `<span class="truth-mark mark-cuffs" title="已逮捕" aria-hidden="true"><svg viewBox="0 0 38 36">`
+    + `<g stroke="#080b0e" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">`
+    + `<path fill="none" stroke="#080b0e" stroke-width="5.2" d="M16.2 20 21.8 15.6"/>`
+    + `<path fill="none" stroke="#d9e3ea" stroke-width="2.1" d="M16.2 20 21.8 15.6"/>`
+    + `<path fill-rule="evenodd" fill="#e6eef3" d="M11.5 16.7a7.8 7.8 0 1 0 0 15.6a7.8 7.8 0 1 0 0-15.6ZM11.5 20.5a4 4 0 1 1 0 8a4 4 0 1 1 0-8Z"/>`
+    + `<path fill-rule="evenodd" fill="#e6eef3" d="M26.5 3.9a7.6 7.6 0 1 0 0 15.2a7.6 7.6 0 1 0 0-15.2ZM26.5 7.7a3.8 3.8 0 1 1 0 7.6a3.8 3.8 0 1 1 0-7.6Z"/>`
+    + `</g></svg></span>`;
+}
+
+function truthObscuredArt() {
+  return `<span class="truth-mark mark-obscured" title="被遮蔽" aria-hidden="true"><svg viewBox="0 0 36 36">`
+    + `<circle cx="18" cy="18" r="14" fill="#eef3f6" stroke="#080b0e" stroke-width="2.8"/>`
+    + `<circle cx="18" cy="18" r="9.6" fill="none" stroke="#080b0e" stroke-width="2.3"/>`
+    + `<path d="M12.8 12.8 23.2 23.2M23.2 12.8 12.8 23.2" stroke="#080b0e" stroke-width="3.2" stroke-linecap="round"/>`
+    + `</svg></span>`;
+}
