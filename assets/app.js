@@ -256,6 +256,7 @@ function closeModal(all=false){
 }
 function render(){
   cardGesture.cancel();
+  syncClockRingAudio();
   const root=document.getElementById('app');
   if(penaltyTimer && (APP.screen!=='game' || APP.game!==APP._lastRenderedGame)) clearMisArrest();
   const same=APP._lastRenderedScreen===APP.screen && APP._lastRenderedGame===APP.game;
@@ -718,16 +719,103 @@ const SFX = (() => {
       o.start(now + 0.052); o.stop(now + 0.052 + dur + 0.01);
     }
   }
+  // Resonant noir bronze clock tower bell (exactly 3 tolls, never looping)
+  let activeBellGain = null;
+  function stopBell() {
+    if (!activeBellGain || !ctx) return;
+    try {
+      const t = ctx.currentTime;
+      activeBellGain.gain.cancelScheduledValues(t);
+      activeBellGain.gain.setValueAtTime(Math.max(0.0001, activeBellGain.gain.value), t);
+      activeBellGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+    } catch {}
+    activeBellGain = null;
+  }
+  function playBell(ac, delaySec = 0) {
+    stopBell();
+    const start = ac.currentTime + Math.max(0.005, delaySec);
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.84, start);
+    master.connect(ac.destination);
+    activeBellGain = master;
+    const noise = getNoise(ac);
+    const partials = [
+      [146.83, 0.24, 1.35],
+      [293.66, 0.42, 1.25],
+      [349.23, 0.22, 1.05],
+      [440.00, 0.16, 0.90],
+      [587.33, 0.28, 0.85],
+      [880.00, 0.10, 0.55],
+      [1174.66, 0.06, 0.35],
+    ];
+    const strike = (t, vol, tailScale) => {
+      const hit = ac.createBufferSource();
+      hit.buffer = noise;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1450, t);
+      bp.Q.setValueAtTime(2.8, t);
+      const hg = ac.createGain();
+      hg.gain.setValueAtTime(0.0001, t);
+      hg.gain.linearRampToValueAtTime(0.26 * vol, t + 0.004);
+      hg.gain.exponentialRampToValueAtTime(0.0008, t + 0.045);
+      hit.connect(bp).connect(hg).connect(master);
+      hit.start(t); hit.stop(t + 0.055);
+
+      for (const [freq, amp, dur] of partials) {
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, t);
+        const totalDur = dur * tailScale;
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(amp * vol, t + 0.008);
+        g.gain.exponentialRampToValueAtTime(0.0006, t + totalDur);
+        osc.connect(g).connect(master);
+        osc.start(t); osc.stop(t + totalDur + 0.02);
+      }
+    };
+    strike(start, 0.96, 0.92);
+    strike(start + 0.68, 0.92, 0.92);
+    strike(start + 1.36, 1.0, 1.35);
+  }
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
   }
   return {
     unlock,
+    stopBell,
     knock: () => run(playKnock),
     cuff: () => run(playCuff),
     ability: () => run(playAbility),
+    bell: (delaySec = 0) => run(ac => playBell(ac, delaySec)),
   };
 })();
+
+let _bellTrackKey = null;
+let _bellTrackCount = 0;
+function syncClockRingAudio() {
+  const g = APP.screen === 'game' ? APP.game : null;
+  if (!g) {
+    _bellTrackKey = null;
+    _bellTrackCount = 0;
+    SFX.stopBell();
+    return;
+  }
+  const key = getCaseKey(g);
+  const count = Array.isArray(g.rungHours) ? g.rungHours.length : 0;
+  if (_bellTrackKey !== key) {
+    _bellTrackKey = key;
+    _bellTrackCount = count;
+    return;
+  }
+  if (count > _bellTrackCount) {
+    _bellTrackCount = count;
+    SFX.bell(0.28);
+  } else if (count < _bellTrackCount) {
+    _bellTrackCount = count;
+  }
+}
 
 function toggleSound(inTools = false) {
   APP.meta.soundEnabled = !APP.meta.soundEnabled;
@@ -735,6 +823,8 @@ function toggleSound(inTools = false) {
   if (APP.meta.soundEnabled) {
     SFX.unlock();
     SFX.ability();
+  } else {
+    SFX.stopBell();
   }
   if (inTools && APP.modal?.type === 'tools') refreshToolPanel();
   else render();
@@ -1711,7 +1801,8 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
       ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
   }else if(isLoc){
-    face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${vis.cls.includes('ringing')?`<span class="ring-sign">${icon('bell')}</span>`:''}`;
+    const ringing=vis.cls.includes('ringing');
+    face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${ringing?`<span class="ring-tag">響鐘中</span><span class="ring-sign" aria-hidden="true">${icon('bell')}</span>`:''}`;
   }else{
     classes.push('file-card');
     if(!mini) classes.push('silent');
@@ -2518,7 +2609,7 @@ function renderModal() {
           ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽</button>`:''}
           <button class="btn btn-sm ${APP.meta.soundEnabled?'btn-good':''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound()">${APP.meta.soundEnabled?'已開啟 ✓':'已關閉'}</button>
         </div></div>
-        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'敲門調查、長按逮捕手銬與發動技能會播放音效，純本機合成、離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
+        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'敲門調查、長按逮捕手銬、發動技能與鐘樓響鐘（3 下）會播放音效，純本機合成、離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
       </div>
       <div class="codex-item">
         <strong>基本操作與規則</strong>
@@ -2743,7 +2834,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='d28f6a3c41e9';
+const offlineBuild='f5b8e3a19c40';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
