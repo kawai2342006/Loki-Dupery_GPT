@@ -254,6 +254,7 @@ function closeModal(all=false){
   render();
 }
 function render(){
+  cardGesture.cancel();
   const root=document.getElementById('app');
   if(penaltyTimer && (APP.screen!=='game' || APP.game!==APP._lastRenderedGame)) clearMisArrest();
   const same=APP._lastRenderedScreen===APP.screen && APP._lastRenderedGame===APP.game;
@@ -289,7 +290,7 @@ function render(){
   if(APP.screen==='game'&&APP.game){
     attachBoardOverlay();
     // Keep the chosen address and actions together on short portrait displays.
-    if(same&&!sameTile&&!APP.modal&&!hadModal&&matchMedia('(orientation:portrait)').matches){
+    if(same&&!sameTile&&!APP.modal&&!hadModal&&!(APP.game.status==="playing"&&!APP.game.pendingAbility&&APP.game.board[APP.game.selectedIdx]?.type==="role")&&matchMedia('(orientation:portrait)').matches){
       const actions=root.querySelector('.banner-ability,.outcome,.insp-actions,.insp-head');
       if(actions&&actions.getBoundingClientRect().bottom>innerHeight-12){
         actions.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -488,6 +489,115 @@ function choosePostStamp(idx) {
 }
 
 // ============================================================
+// Only a fresh pointerdown on an already selected role can start a gesture.
+const cardGesture=(()=>{
+  const GAP=360, HOLD=2000;
+  let press=null, first=null, consumed=false;
+  const find=e=>e.target.closest?.('[data-card-index]');
+  function eligible(button){
+    const g=APP.game;
+    if(!button?.isConnected || !g || APP.screen!=='game' || APP.modal ||
+       APP.toolMode!=='interact' || g.status!=='playing' || g.pendingAbility ||
+       g.selectedIdx!==Number(button.dataset.cardIndex) || document.hidden) return null;
+    const t=g.board[g.selectedIdx];
+    if(t?.type!=='role'||t.dead||t.arrested) return null;
+    return t.investigated?'arrest':g.judgeLocked?null:'knock';
+  }
+  function clearFirst(){
+    if(!first)return;
+    clearTimeout(first.timer);
+    first.button.classList.remove('first-knock');
+    first=null;
+  }
+  function stop(){
+    if(!press)return;
+    clearTimeout(press.timer);
+    clearTimeout(press.tick);
+    clearTimeout(press.show);
+    press.button.classList.remove('holding-arrest');
+    press.hint?.remove();
+    press=null;
+  }
+  function cancel(){
+    if(press)consumed=true;
+    stop();clearFirst();
+  }
+  function valid(p){
+    return press===p && p.game===APP.game && p.tile===p.game.board[p.game.selectedIdx] &&
+      eligible(p.button)===p.mode;
+  }
+  function inside(p,e){
+    const b=p.button.getBoundingClientRect();
+    return e.clientX>=b.left && e.clientX<=b.right && e.clientY>=b.top && e.clientY<=b.bottom &&
+      Math.hypot(e.clientX-p.x,e.clientY-p.y)<=14;
+  }
+  function finish(p){
+    if(!valid(p))return cancel();
+    consumed=true;
+    stop();clearFirst();
+    commitArrest();
+  }
+  function begin(e){
+    if(press || e.isPrimary===false){cancel();return;}
+    consumed=false;
+    const button=find(e),mode=eligible(button);
+    if(!mode || e.button!==0){clearFirst();return;}
+    const now=performance.now();
+    const second=mode==='knock' && first?.button===button && first.kind===e.pointerType && now-first.time<=GAP;
+    clearFirst();
+    const p=press={button,mode,second,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
+      game:APP.game,tile:APP.game.board[APP.game.selectedIdx]};
+    if(mode!=='arrest')return;
+    const hint=p.hint=document.createElement('div');
+    hint.className='arrest-countdown';
+    hint.setAttribute('role','status');
+    const update=seconds=>{hint.textContent=`逮捕 #${p.tile.addr} · ${seconds} 秒　放手取消`;};
+    update(2);
+    p.show=setTimeout(()=>{if(press===p)document.body.appendChild(hint);},160);
+    button.classList.add('holding-arrest');
+    p.tick=setTimeout(()=>{if(press===p)update(1);},1000);
+    p.timer=setTimeout(()=>{if(press===p)finish(p);},HOLD);
+  }
+  function release(e){
+    const p=press;
+    if(!p || e.pointerId!==p.id)return;
+    if(!valid(p)||!inside(p,e))return cancel();
+    const now=performance.now(),duration=now-p.start;
+    if(p.mode==='arrest' && duration>=HOLD)return finish(p);
+    consumed=true;
+    stop();
+    if(p.mode!=='knock'||duration>300){
+      if(p.game.confirmArrestIdx!=null)onTileClick(p.tile.idx);
+      return;
+    }
+    if(p.second){onInvestigateSelected();return;}
+    if(p.game.confirmArrestIdx!=null){onTileClick(p.tile.idx);return;}
+    p.button.classList.add('first-knock');
+    first={button:p.button,time:now,kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
+  }
+  document.addEventListener('pointerdown',begin,true);
+  document.addEventListener('pointermove',e=>{
+    if(press && press.id===e.pointerId && !inside(press,e))cancel();
+  },true);
+  document.addEventListener('pointerup',release,true);
+  document.addEventListener('pointerout',e=>{
+    if(press && e.pointerId===press.id && !press.button.contains(e.relatedTarget))cancel();
+  },true);
+  document.addEventListener('contextmenu',e=>{if(find(e))e.preventDefault();},true);
+  // Ignore the compatibility click even if completing the action replaced the tile.
+  document.addEventListener('click',e=>{
+    if(consumed && e.detail!==0){
+      consumed=false;e.preventDefault();e.stopImmediatePropagation();
+    }
+  },true);
+  for(const event of ['pointercancel','scroll','visibilitychange','keydown'])
+    document.addEventListener(event,cancel,true);
+  for(const event of ['blur','pagehide','resize','orientationchange'])
+    window.addEventListener(event,cancel);
+  return {cancel};
+})();
+
+
 function onTileClick(idx) {
   const g = APP.game;
   if (!g) return;
@@ -574,6 +684,11 @@ function onArrestSelected() {
     render();
     return;
   }
+  commitArrest();
+}
+function commitArrest(){
+  const g=APP.game;
+  if(!g || g.status!=='playing' || g.pendingAbility || g.selectedIdx===null)return;
   g.confirmArrestIdx = null;
   const result=arrestTile(g, g.selectedIdx);
   saveMeta();
@@ -1339,7 +1454,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   }
   const spoken=!vis.isDoor&&!isLoc&&mini?'，'+esc(mini):'';
   const condition=tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'';
-  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" onclick="onTileClick(${tile.idx})">
+  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
     ${face}${status?`<i class="t-badge ${status}">${icon(status)}</i>`:''}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
@@ -1470,7 +1585,7 @@ function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
       <div class="guide-top">${icon('search')}<b>選擇門牌</b></div>
-      <p>找出所有邪惡角色。點門牌開始調查，點地點查看線索。</p>
+      <p>找出所有邪惡角色。選中門牌後連敲兩下調查。選中已調查角色後，長按 2 秒逮捕。</p>
       <div class="guide-row">${icon('search')}調查 <b>+2h</b></div>
       <div class="guide-row">${icon('chain')}逮捕 <b>+1h</b></div>
       <small>誤捕通常會扣 2 點聲望。</small>
@@ -2121,8 +2236,8 @@ function renderModal() {
         <div class="codex-item-desc" style="line-height:1.6">
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
-          • <b>調查（+2h）：</b>打開門牌查看外觀與發言；部分角色擁有一次性主動技能。<br>
-          • <b>逮捕（+1h）：</b>需連點兩次確認以防誤觸。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
+          • <b>調查（+2h）：</b>先選中門牌，再快速連敲兩下調查。亦可按「調查」。<br>
+          • <b>逮捕（+1h）：</b>選中已調查的角色後，長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
           • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
@@ -2288,7 +2403,7 @@ window.addEventListener('orientationchange', () => {
 // A repeatable practice case for testing touch controls and offline use.
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
-  return `<div class="demo-action"><p>試玩固定的 3×3 案件。點「單列」或「緊湊」比較名單，長按角色查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後再敲兩下調查。長按已選中的角色卡 2 秒逮捕。長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
     <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button></div>`;
 }
 function startRosterDemo(){
@@ -2338,7 +2453,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='9f4c7d40488a';
+const offlineBuild='35b1f13e0bb7';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
