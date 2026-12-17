@@ -3235,7 +3235,7 @@ function investigateTile(state, idx) {
   // Trigger announcement (if still alive after time events!)
   if (!tile.dead) {
     triggerInvestigateAnnouncement(state, tile, false);
-    const showName = tile.obscured ? '？？？(模糊)' : getRoleZh(tile.shownRole);
+    const showName = tile.obscured ? '??????' : getRoleZh(tile.shownRole);
     addLog(state, `🔍 調查了 #${tile.addr}：外觀為「${showName}」（耗時 ${hours}h）。`, 'info');
   }
 
@@ -3459,6 +3459,10 @@ function executeAbility(state, actorIdx, rawTargets) {
 
   const lying = isActingLying(actor);
   const role = actor.shownRole;
+  const logAbility = (glyph, label, text, kind = 'info') => {
+    if (actor.obscured) addLog(state, `🌫️ #${actor.addr} ??????：${obscureText(text)}`, kind);
+    else addLog(state, `${glyph} #${actor.addr} ${label}：${text}`, kind);
+  };
 
   if (role === 'Tailor') {
     const a = state.board[targets[0]], b = state.board[targets[1]];
@@ -3467,7 +3471,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     const msg = fmtSpeech(out ? 'tailor.same' : 'tailor.diff', { a: a.addr, b: b.addr });
     const truthMsg = fmtSpeech(same ? 'tailor.same' : 'tailor.diff', { a: a.addr, b: b.addr });
     pushAnnouncement(actor, msg, state.time, [a.addr, b.addr], truthMsg, lying);
-    addLog(state, `🧵 #${actor.addr} 裁縫：${msg}`, 'info');
+    logAbility('🧵', '裁縫', msg, 'info');
   }
   else if (role === 'Vigilante') {
     const target = state.board[targets[0]];
@@ -3478,11 +3482,11 @@ function executeAbility(state, actorIdx, rawTargets) {
       const killed = killRole(state, target, '法外義警');
       const msg = killed ? fmtSpeech('vigilante.hit', { addr: target.addr }) : fmtSpeech('vigilante.miss', { addr: target.addr });
       pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
-      addLog(state, `🔫 #${actor.addr} 法外義警：${msg}`, killed ? 'good' : 'warn');
+      logAbility('🔫', '法外義警', msg, killed ? 'good' : 'warn');
     } else {
       const msg = fmtSpeech('vigilante.miss', { addr: target.addr });
       pushAnnouncement(actor, msg, state.time, [target.addr], trueMsg, lying && target.alignment === 'evil');
-      addLog(state, `🔫 #${actor.addr} 法外義警：${msg}`, 'info');
+      logAbility('🔫', '法外義警', msg, 'info');
     }
   }
   else if (role === 'Empath') {
@@ -3494,7 +3498,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     const msg = fmtSpeech(out ? 'empath.committed' : 'empath.confused', { addr: target.addr });
     const truthMsg = fmtSpeech(committed ? 'empath.committed' : 'empath.confused', { addr: target.addr });
     pushAnnouncement(actor, msg, state.time, [target.addr], truthMsg, lying);
-    addLog(state, `🧠 #${actor.addr} 讀心者：${msg}`, 'info');
+    logAbility('🧠', '讀心者', msg, 'info');
   }
   else if (role === 'Doppelganger') {
     const target = state.board[targets[0]];
@@ -3505,7 +3509,7 @@ function executeAbility(state, actorIdx, rawTargets) {
         ? `${badMsg}（目標確實說謊或被污染）`
         : `（若未說謊會成功複製 #${target.addr}「${getRoleZh(target.shownRole)}」的外觀）`;
       pushAnnouncement(actor, badMsg, state.time, [target.addr], truthMsg, lying && !tBad);
-      addLog(state, `🪞 #${actor.addr} 替身檢視 #${target.addr}：${badMsg}`, 'warn');
+      logAbility('🪞', `替身檢視 #${target.addr}`, badMsg, 'warn');
     } else {
       actor.shownRole = target.shownRole;
       actor.abilityUsed = false;
@@ -3514,7 +3518,7 @@ function executeAbility(state, actorIdx, rawTargets) {
       if (target.shownRole === 'Researcher') {
         triggerInvestigateAnnouncement(state, actor, false);
       }
-      addLog(state, `🪞 #${actor.addr} 替身成功複製了 #${target.addr}（${getRoleZh(target.shownRole)}）！`, 'good');
+      logAbility('🪞', '替身', `成功複製了 #${target.addr}（${getRoleZh(target.shownRole)}）！`, 'good');
     }
   }
   else if (role === 'Researcher') {
@@ -3525,7 +3529,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     const msg = fmtSpeech(out ? 'researcher.yes' : 'researcher.no', { addr: target.addr, cls: getClassZh(cls) });
     const truthMsg = fmtSpeech(match ? 'researcher.yes' : 'researcher.no', { addr: target.addr, cls: getClassZh(cls) });
     pushAnnouncement(actor, msg, state.time, [target.addr], truthMsg, lying);
-    addLog(state, `🔬 #${actor.addr} 研究員：${msg}`, 'info');
+    logAbility('🔬', '研究員', msg, 'info');
   }
   else if (role === 'Good Cop') {
     const target = state.board[targets[0]];
@@ -3539,7 +3543,7 @@ function executeAbility(state, actorIdx, rawTargets) {
         target.meta.convertedBy = `${getRoleZh(actor.realRole)}(#${actor.addr})`;
       }
     }
-    addLog(state, `👮 #${actor.addr} 好警察：${msg}`, 'info');
+    logAbility('👮', '好警察', msg, 'info');
     checkWin(state);
   }
   else if (role === 'Mythomaniac') {
@@ -3552,7 +3556,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     if (!isAbilityRoleId(pickedRoleId) || pickedRoleId === 'Researcher') {
       triggerInvestigateAnnouncement(state, actor, false);
     }
-    addLog(state, `🎭 #${actor.addr} 偽裝大師變身為「${getRoleZh(pickedRoleId)}」！`, 'info');
+    logAbility('🎭', '偽裝大師', `變身為「${getRoleZh(pickedRoleId)}」！`, 'info');
   }
   else if (role === 'Alerter') {
     const locTile = state.board[targets[0]];
@@ -3563,7 +3567,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     const msg = fmtSpeech('alerter.count', { loc: locName, n: out });
     const truthMsg = fmtSpeech('alerter.count', { loc: locName, n: cnt });
     pushAnnouncement(actor, msg, state.time, [], truthMsg, lying);
-    addLog(state, `🚨 #${actor.addr} 報警人：${msg}`, 'info');
+    logAbility('🚨', '報警人', msg, 'info');
   }
   else if (role === 'Politician') {
     const ts = targets.map(i => state.board[i]);
@@ -3575,7 +3579,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     const msg = fmtSpeech(outEvil ? 'politician.evil' : 'politician.good', { list: listStr });
     const truthMsg = fmtSpeech(majEvil ? 'politician.evil' : 'politician.good', { list: listStr });
     pushAnnouncement(actor, msg, state.time, addrs, truthMsg, lying);
-    addLog(state, `🏛️ #${actor.addr} 政客：${msg}`, 'info');
+    logAbility('🏛️', '政客', msg, 'info');
   }
   else if (role === 'Stalker') {
     const target = state.board[targets[0]];
@@ -3594,7 +3598,7 @@ function executeAbility(state, actorIdx, rawTargets) {
         killRole(state, target, '跟蹤狂');
       }
     }
-    addLog(state, `👤 #${actor.addr} 跟蹤狂複製了 #${target.addr}（${getRoleZh(target.shownRole)}）！`, 'info');
+    logAbility('👤', '跟蹤狂', `複製了 #${target.addr}（${getRoleZh(target.shownRole)}）！`, 'info');
   }
 
   // Watchmaker: using any ability advances time by +1 hour!

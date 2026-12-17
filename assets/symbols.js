@@ -37,7 +37,9 @@ const strokes={
  undo:'M8 4 3 9l5 5M3 9h11q7 0 7 6t-7 6H9',
  note:'M4 3h16v12l-6 6H4ZM14 21v-6h6M8 8h8m-8 4h4',
  alert:'M12 2 1 21h22ZM12 9v4m0 4v.2',
- trash:'M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7'
+ trash:'M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
+ sound:'M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
+ mute:'M11 5 6 9H3v6h3l5 4ZM22 9l-6 6M16 9l6 6'
 };
 function icon(name){
   return `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${strokes[name]}"/></svg>`;
@@ -51,9 +53,15 @@ function roleArt(r){
   const slug = r.id.toLowerCase().replace(/ /g,'-');
   return `<span class="art"><img width="64" height="64" src="./assets/roles/${slug}.svg" alt="" draggable="false" onerror="artFailures.add('${r.id}');this.remove()">${fallback}</span>`;
 }
+function obscuredArt(){
+  const fallback = `<span class="emoji" aria-hidden="true">🌫️</span>`;
+  if (APP.meta.emojiOnly || artFailures.has('obscured')) return `<span class="art">${fallback}</span>`;
+  return `<span class="art"><img width="64" height="64" src="./assets/obscured.svg" alt="" draggable="false" onerror="artFailures.add('obscured');this.remove()">${fallback}</span>`;
+}
 const locationAtlas='./assets/locations.webp';
 function visualArt(vis){
   if (vis.roleId) return roleArt(vis.roleId);
+  if (vis.obscured) return obscuredArt();
   const type = {'🔍':'search','🔔':'bell','🕰️':'tower','🩸':'blood','☠️':'skull','🔒':'lock','⛓️':'chain','🌫️':'fog'}[vis.glyph];
   const place=vis.cls?.split(' ')[0];
   if(['loc-crime','loc-clock','loc-blood'].includes(place)){

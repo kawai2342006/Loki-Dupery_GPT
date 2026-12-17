@@ -18,6 +18,7 @@ const DEFAULT_META = {
   activeStamps: null,
   emojiOnly: false,
   rosterLayout: 'compact',
+  soundEnabled: true,
 };
 
 const TOOL_COLORS = [
@@ -231,7 +232,7 @@ function resumeActiveRun(){
 }
 function resetAllProgress(){
   if(!confirm('重置所有解鎖階級、調查進度與戰績？'))return;
-  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout};
+  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled};
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
 }
@@ -329,6 +330,14 @@ function renderRichSpeech(text) {
     const cls = SPEECH_CLS_TOKEN_MAP[m];
     return cls ? `<span class="speech-cls speech-cls-${cls}">${m}</span>` : m;
   });
+}
+
+function renderObscuredInline(escapedHtml) {
+  return escapedHtml.replace(/▪/g, '<i class="ob-sq" aria-hidden="true"></i><wbr>');
+}
+
+function renderObscuredSpeech(text) {
+  return renderObscuredInline(esc(obscureText(text)));
 }
 
 function isTierUnlocked(t) {
@@ -489,6 +498,249 @@ function choosePostStamp(idx) {
 }
 
 // ============================================================
+// Offline Web Audio SFX (100% procedural, zero external files)
+// ============================================================
+const SFX = (() => {
+  let ctx = null, noiseBuf = null, primed = false;
+  function getCtx() {
+    if (ctx) return ctx;
+    const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
+    if (!AC) return null;
+    try { ctx = new AC(); } catch { return null; }
+    return ctx;
+  }
+  function getNoise(ac) {
+    if (noiseBuf && noiseBuf.sampleRate === ac.sampleRate) return noiseBuf;
+    const len = Math.floor(ac.sampleRate * 0.45);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+    noiseBuf = buf;
+    return buf;
+  }
+  function unlock() {
+    if (!APP?.meta?.soundEnabled) return;
+    const ac = getCtx();
+    if (!ac) return;
+    try {
+      if (ac.state !== 'running') ac.resume().catch(() => {});
+      if (!primed) {
+        primed = true;
+        const src = ac.createBufferSource();
+        src.buffer = ac.createBuffer(1, 1, ac.sampleRate);
+        src.connect(ac.destination);
+        src.start(0);
+      }
+    } catch {}
+  }
+  function run(fn) {
+    if (!APP?.meta?.soundEnabled) return;
+    const ac = getCtx();
+    if (!ac) return;
+    try {
+      if (ac.state === 'running') {
+        fn(ac);
+      } else {
+        ac.resume().then(() => {
+          if (ac.state === 'running') {
+            try { fn(ac); } catch {}
+          }
+        }).catch(() => {});
+      }
+    } catch {}
+  }
+  // Wooden office door double-knock ("咚・咚")
+  function playKnock(ac) {
+    const now = ac.currentTime + 0.005;
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.92, now);
+    master.connect(ac.destination);
+    const noise = getNoise(ac);
+    const single = (t, pitch, vol) => {
+      const body = ac.createOscillator();
+      const bodyGain = ac.createGain();
+      body.type = 'sine';
+      body.frequency.setValueAtTime(192 * pitch, t);
+      body.frequency.exponentialRampToValueAtTime(86 * pitch, t + 0.032);
+      body.frequency.exponentialRampToValueAtTime(70 * pitch, t + 0.095);
+      bodyGain.gain.setValueAtTime(0.0001, t);
+      bodyGain.gain.linearRampToValueAtTime(0.76 * vol, t + 0.003);
+      bodyGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.11);
+      body.connect(bodyGain).connect(master);
+      body.start(t); body.stop(t + 0.12);
+
+      const wood = ac.createOscillator();
+      const lp = ac.createBiquadFilter();
+      const woodGain = ac.createGain();
+      wood.type = 'triangle';
+      wood.frequency.setValueAtTime(340 * pitch, t);
+      wood.frequency.exponentialRampToValueAtTime(205 * pitch, t + 0.036);
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(760, t);
+      woodGain.gain.setValueAtTime(0.0001, t);
+      woodGain.gain.linearRampToValueAtTime(0.26 * vol, t + 0.002);
+      woodGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.056);
+      wood.connect(lp).connect(woodGain).connect(master);
+      wood.start(t); wood.stop(t + 0.065);
+
+      const tap = ac.createBufferSource();
+      tap.buffer = noise;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(1120 * pitch, t);
+      bp.Q.setValueAtTime(2.0, t);
+      const tapGain = ac.createGain();
+      tapGain.gain.setValueAtTime(0.0001, t);
+      tapGain.gain.linearRampToValueAtTime(0.42 * vol, t + 0.0015);
+      tapGain.gain.exponentialRampToValueAtTime(0.0008, t + 0.025);
+      tap.connect(bp).connect(tapGain).connect(master);
+      tap.start(t); tap.stop(t + 0.03);
+    };
+    single(now, 0.96, 0.88);
+    single(now + 0.15, 1.07, 1.0);
+  }
+  // Steel handcuffs ratcheting and snapping shut
+  function playCuff(ac) {
+    const now = ac.currentTime + 0.005;
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.86, now);
+    master.connect(ac.destination);
+    const noise = getNoise(ac);
+    const ratchet = (t, freq, amp) => {
+      const src = ac.createBufferSource();
+      src.buffer = noise;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(freq, t);
+      bp.Q.setValueAtTime(4.5, t);
+      const g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(amp, t + 0.0012);
+      g.gain.exponentialRampToValueAtTime(0.0008, t + 0.017);
+      src.connect(bp).connect(g).connect(master);
+      src.start(t); src.stop(t + 0.022);
+
+      const ping = ac.createOscillator();
+      const pg = ac.createGain();
+      ping.type = 'triangle';
+      ping.frequency.setValueAtTime(freq * 0.72, t);
+      pg.gain.setValueAtTime(0.0001, t);
+      pg.gain.linearRampToValueAtTime(amp * 0.3, t + 0.001);
+      pg.gain.exponentialRampToValueAtTime(0.0008, t + 0.02);
+      ping.connect(pg).connect(master);
+      ping.start(t); ping.stop(t + 0.025);
+    };
+    ratchet(now, 3400, 0.30);
+    ratchet(now + 0.032, 3850, 0.38);
+    ratchet(now + 0.062, 4300, 0.46);
+
+    const snapT = now + 0.098;
+    const latch = ac.createOscillator();
+    const lg = ac.createGain();
+    latch.type = 'sine';
+    latch.frequency.setValueAtTime(520, snapT);
+    latch.frequency.exponentialRampToValueAtTime(165, snapT + 0.024);
+    lg.gain.setValueAtTime(0.0001, snapT);
+    lg.gain.linearRampToValueAtTime(0.42, snapT + 0.0015);
+    lg.gain.exponentialRampToValueAtTime(0.0008, snapT + 0.036);
+    latch.connect(lg).connect(master);
+    latch.start(snapT); latch.stop(snapT + 0.042);
+
+    const clack = ac.createBufferSource();
+    clack.buffer = noise;
+    const cbp = ac.createBiquadFilter();
+    cbp.type = 'bandpass';
+    cbp.frequency.setValueAtTime(2600, snapT);
+    cbp.Q.setValueAtTime(1.6, snapT);
+    const cg = ac.createGain();
+    cg.gain.setValueAtTime(0.0001, snapT);
+    cg.gain.linearRampToValueAtTime(0.62, snapT + 0.0015);
+    cg.gain.exponentialRampToValueAtTime(0.0008, snapT + 0.048);
+    clack.connect(cbp).connect(cg).connect(master);
+    clack.start(snapT); clack.stop(snapT + 0.055);
+
+    for (const [freq, amp, dur] of [[1840, 0.15, 0.14], [2930, 0.13, 0.12], [4480, 0.10, 0.09], [6350, 0.06, 0.06]]) {
+      const osc = ac.createOscillator();
+      const og = ac.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, snapT);
+      og.gain.setValueAtTime(0.0001, snapT);
+      og.gain.linearRampToValueAtTime(amp, snapT + 0.0015);
+      og.gain.exponentialRampToValueAtTime(0.0008, snapT + dur);
+      osc.connect(og).connect(master);
+      osc.start(snapT); osc.stop(snapT + dur + 0.01);
+    }
+
+    ratchet(snapT + 0.032, 4900, 0.2);
+  }
+  // Crisp electric spark chime for activating a role ability
+  function playAbility(ac) {
+    const now = ac.currentTime + 0.005;
+    const master = ac.createGain();
+    master.gain.setValueAtTime(0.76, now);
+    master.connect(ac.destination);
+    const noise = getNoise(ac);
+
+    const spark = ac.createBufferSource();
+    spark.buffer = noise;
+    const sbp = ac.createBiquadFilter();
+    sbp.type = 'bandpass';
+    sbp.frequency.setValueAtTime(2200, now);
+    sbp.frequency.exponentialRampToValueAtTime(5800, now + 0.045);
+    sbp.Q.setValueAtTime(2.6, now);
+    const sg = ac.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.linearRampToValueAtTime(0.24, now + 0.003);
+    sg.gain.exponentialRampToValueAtTime(0.0008, now + 0.052);
+    spark.connect(sbp).connect(sg).connect(master);
+    spark.start(now); spark.stop(now + 0.06);
+
+    const o1 = ac.createOscillator();
+    const g1 = ac.createGain();
+    o1.type = 'triangle';
+    o1.frequency.setValueAtTime(659.25, now);
+    o1.frequency.exponentialRampToValueAtTime(987.77, now + 0.048);
+    g1.gain.setValueAtTime(0.0001, now);
+    g1.gain.linearRampToValueAtTime(0.24, now + 0.006);
+    g1.gain.exponentialRampToValueAtTime(0.0008, now + 0.17);
+    o1.connect(g1).connect(master);
+    o1.start(now); o1.stop(now + 0.18);
+
+    for (const [freq, amp, dur] of [[1318.5, 0.22, 0.22], [1975.5, 0.07, 0.17]]) {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(freq, now + 0.052);
+      g.gain.setValueAtTime(0.0001, now + 0.052);
+      g.gain.linearRampToValueAtTime(amp, now + 0.06);
+      g.gain.exponentialRampToValueAtTime(0.0008, now + 0.052 + dur);
+      o.connect(g).connect(master);
+      o.start(now + 0.052); o.stop(now + 0.052 + dur + 0.01);
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
+  }
+  return {
+    unlock,
+    knock: () => run(playKnock),
+    cuff: () => run(playCuff),
+    ability: () => run(playAbility),
+  };
+})();
+
+function toggleSound(inTools = false) {
+  APP.meta.soundEnabled = !APP.meta.soundEnabled;
+  saveMeta();
+  if (APP.meta.soundEnabled) {
+    SFX.unlock();
+    SFX.ability();
+  }
+  if (inTools && APP.modal?.type === 'tools') refreshToolPanel();
+  else render();
+}
+
+// ============================================================
 // Only a fresh pointerdown on an already selected role can start a gesture.
 const cardGesture=(()=>{
   const GAP=360, HOLD=2000;
@@ -540,6 +792,7 @@ const cardGesture=(()=>{
   function begin(e){
     if(press || e.isPrimary===false){cancel();return;}
     consumed=false;
+    if(e.target.closest?.('[data-ability-trigger]')){clearFirst();return;}
     const button=find(e),mode=eligible(button);
     if(!mode || e.button!==0){clearFirst();return;}
     const now=performance.now();
@@ -646,7 +899,8 @@ function onInvestigateSelected() {
   const g = APP.game;
   if (!g || g.selectedIdx === null) return;
   g.confirmArrestIdx = null;
-  investigateTile(g, g.selectedIdx);
+  const res = investigateTile(g, g.selectedIdx);
+  if (res && res.ok) SFX.knock();
   saveMeta();
   render();
 }
@@ -691,9 +945,21 @@ function commitArrest(){
   if(!g || g.status!=='playing' || g.pendingAbility || g.selectedIdx===null)return;
   g.confirmArrestIdx = null;
   const result=arrestTile(g, g.selectedIdx);
+  if(result && result.ok && !result.failed) SFX.cuff();
   saveMeta();
   render();
   if(result.penalty) showMisArrest(result.penalty);
+}
+
+function onCardAbilityClick(event, idx) {
+  const g = APP.game;
+  if (!g || g.status !== 'playing' || g.pendingAbility || APP.toolMode !== 'interact' || APP.modal) return;
+  const tile = g.board[idx];
+  if (!tile || tile.type !== 'role' || !tile.investigated || tile.dead || tile.arrested || tile.abilityUsed || !isAbilityRoleId(tile.shownRole) || g.revealAll) return;
+  if (event) event.stopPropagation();
+  g.selectedIdx = idx;
+  g.confirmArrestIdx = null;
+  onTriggerAbility();
 }
 
 function onTriggerAbility() {
@@ -703,6 +969,7 @@ function onTriggerAbility() {
   const cfg = getAbilityConfig(actor);
   if (!cfg || actor.abilityUsed || actor.dead) return;
   g.confirmArrestIdx = null;
+  SFX.ability();
 
   if (cfg.targetType === 'suspectInnocent') {
     // Open Mythomaniac suspect Innocent picker modal
@@ -995,7 +1262,7 @@ function getTileVisual(g, tile) {
       isDoor: false,
       roleId: null,
       glyph: '🌫️',
-      name: '模糊身份',
+      name: '??????',
       cls: null,
       obscured: true,
     };
@@ -1429,14 +1696,16 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   if(vis.flipped) classes.push(vis.flipDir==='evil'?'flip-evil':'flip-good');
   const addr=isLoc?'':`#${tile.addr}`;
   const action=!tile.dead&&tile.investigated&&isAbilityRoleId(tile.shownRole)&&!tile.abilityUsed&&!g.revealAll;
+  const canCardAbility=g.status==='playing'&&!g.pendingAbility&&APP.toolMode==='interact'&&!tile.arrested&&action;
   const status=tile.dead?'skull':tile.arrested?'chain':action?'bolt':tile.attemptedLocked&&vis.isDoor?'lock':g.revealAll&&tile.tainted?'alert':g.revealAll&&tile.transformedFrom?'shuffle':'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
   const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
   const obscured=tile.obscured&&!g.revealAll;
-  const mini=statement && (!tile.dead || g.revealAll)
-    ? (obscured?obscureText(statement.text):statement.text).trim() : '';
+  const rawMini=statement && (!tile.dead || g.revealAll) ? statement.text.trim() : '';
+  const mini=rawMini ? (obscured?obscureText(rawMini):rawMini) : '';
+  const miniHtml=rawMini ? (obscured?renderObscuredSpeech(rawMini):esc(rawMini)) : '';
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
@@ -1450,12 +1719,18 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
       <span class="file-person name-${Math.min(vis.name.length,5)}">
         <span class="file-symbol">${visualArt(vis)}</span><span class="file-name${lie}">${esc(vis.name)}</span>
       </span>
-      ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${esc(mini)}</span></span>`:''}`;
+      ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${miniHtml}</span></span>`:''}`;
   }
+  const badge=status
+    ?(status==='bolt'&&canCardAbility
+      ?`<span class="t-badge bolt ability-trigger" data-ability-trigger="${tile.idx}" title="發動技能" onclick="onCardAbilityClick(event,${tile.idx})">${icon('bolt')}</span>`
+      :`<i class="t-badge ${status}">${icon(status)}</i>`)
+    :'';
   const spoken=!vis.isDoor&&!isLoc&&mini?'，'+esc(mini):'';
   const condition=tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'';
-  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
-    ${face}${status?`<i class="t-badge ${status}">${icon(status)}</i>`:''}
+  const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
+  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
+    ${face}${badge}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
@@ -1577,6 +1852,12 @@ function renderToolkitBar(g) {
           </button>
         </div>
       ` : ''}
+      <div class="toolkit-audio">
+        <span class="muted">${icon(APP.meta.soundEnabled ? 'sound' : 'mute')} 操作音效（離線可用）</span>
+        <button class="mini-pill-btn ${APP.meta.soundEnabled ? 'active' : ''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound(true)">
+          ${APP.meta.soundEnabled ? '已開啟' : '已關閉'}
+        </button>
+      </div>
     </div>
   `;
 }
@@ -1585,7 +1866,7 @@ function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
       <div class="guide-top">${icon('search')}<b>選擇門牌</b></div>
-      <p>找出所有邪惡角色。選中門牌後連敲兩下調查。選中已調查角色後，長按 2 秒逮捕。</p>
+      <p>找出所有邪惡角色。選中門牌後連敲兩下調查；點卡片右上角閃電發動技能；選中已調查角色後長按 2 秒逮捕。</p>
       <div class="guide-row">${icon('search')}調查 <b>+2h</b></div>
       <div class="guide-row">${icon('chain')}逮捕 <b>+1h</b></div>
       <small>誤捕通常會扣 2 點聲望。</small>
@@ -1648,8 +1929,7 @@ function renderInspector(g, tile) {
     speechHtml = `
       <div class="speech-box ${ob ? 'obscured-speech' : ''}">
         ${nonEmptyAnns.map(a => {
-          const txt = ob ? obscureText(a.text) : a.text;
-          return `<div class="speech-line">${ob ? esc(txt) : renderRichSpeech(txt)}</div>`;
+          return `<div class="speech-line">${ob ? renderObscuredSpeech(a.text) : renderRichSpeech(a.text)}</div>`;
         }).join('')}
       </div>
     `;
@@ -1719,7 +1999,7 @@ function renderInspector(g, tile) {
               ${vis.cls ? `<span class="pill pill-${vis.cls}">${getClassZh(vis.cls)}</span>` : ''}
               ${statusTags.join('')}
             </div>
-            ${vis.roleId ? '' : '<div class="insp-sub">身份未公開</div>'}
+            ${vis.obscured ? '<div class="insp-sub">模糊身份</div>' : vis.roleId ? '' : '<div class="insp-sub">身份未公開</div>'}
           </div>
         </div>
         ${vis.roleId ? `<button class="btn btn-sm inspect-info" aria-label="查看技能" onclick="openRoleModal('${vis.roleId}')">${icon('info')}<span>技能</span></button>` : ''}
@@ -1794,13 +2074,14 @@ function renderEvidence(g){
         <span class="statement-head ${v.cls?'cls-'+v.cls:''}">${visualArt(v)}<b>#${t.addr} <span class="${t.markLie&&!g.revealAll?'mark-lie':''}">${esc(v.name)}</span></b>
           ${t.dead?' · 已死亡':t.arrested?' · 已逮捕':''}
           <small>${pin}${t.markLie?' 謊':''}</small></span>
-        ${notes.map(a=>`<span class="statement-line">${t.obscured&&!g.revealAll?esc(obscureText(a.text)):renderRichSpeech(a.text)}</span>`).join('')}
+        ${notes.map(a=>`<span class="statement-line${t.obscured&&!g.revealAll?' obscured-line':''}">${t.obscured&&!g.revealAll?renderObscuredSpeech(a.text):renderRichSpeech(a.text)}</span>`).join('')}
         ${t.note?`<span class="written">${icon('note')} ${esc(t.note)}</span>`:''}
       </button>`;
     }).join('')}</div>`;
 }
 function renderLogLine(text){
   // Only match the public log itself, never the underlying identity of a room.
+  if(text.startsWith('🌫️'))return `${obscuredArt()}<span class="obscured-line">${renderObscuredInline(esc(text.slice('🌫️'.length).trimStart()))}</span>`;
   const role=ROLE_LIST.find(r=>text.startsWith(r.glyph)&&text.includes(r.zh));
   if(role)return `${roleArt(role)}<span>${renderRichSpeech(text.slice(role.glyph.length).trimStart())}</span>`;
   const aliases={'📁':'file','📩':'stamp','🔔':'bell','🕰️':'tower','😈':'alert','☠️':'skull','😱':'alert','⚠️':'alert','⛓️':'chain','🔍':'search','🔒':'lock','🎉':'award','💀':'skull','⏰':'clock','⚖️':'star','🎯':'star'};
@@ -2232,11 +2513,20 @@ function renderModal() {
         <div class="codex-item-desc dim">${APP.meta.emojiOnly?'目前使用原版 Emoji。':'目前使用陣營圖示，缺圖時自動顯示原版 Emoji。'}</div>
       </div>
       <div class="codex-item">
+        <div class="codex-item-head"><strong>操作音效</strong>
+        <div style="display:flex;gap:6px;align-items:center">
+          ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽</button>`:''}
+          <button class="btn btn-sm ${APP.meta.soundEnabled?'btn-good':''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound()">${APP.meta.soundEnabled?'已開啟 ✓':'已關閉'}</button>
+        </div></div>
+        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'敲門調查、長按逮捕手銬與發動技能會播放音效，純本機合成、離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
+      </div>
+      <div class="codex-item">
         <strong>基本操作與規則</strong>
         <div class="codex-item-desc" style="line-height:1.6">
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
           • <b>調查（+2h）：</b>先選中門牌，再快速連敲兩下調查。亦可按「調查」。<br>
+          • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。<br>
           • <b>逮捕（+1h）：</b>選中已調查的角色後，長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
@@ -2403,7 +2693,7 @@ window.addEventListener('orientationchange', () => {
 // A repeatable practice case for testing touch controls and offline use.
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
-  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後再敲兩下調查。長按已選中的角色卡 2 秒逮捕。長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後再敲兩下調查；點卡片右上角閃電發動技能；長按已選中的角色卡 2 秒逮捕；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
     <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button></div>`;
 }
 function startRosterDemo(){
@@ -2453,7 +2743,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='35b1f13e0bb7';
+const offlineBuild='d28f6a3c41e9';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
@@ -2495,7 +2785,7 @@ async function verifyFlight(repair){
     if(!(await caches.keys()).includes(name))throw Error('version pending');
     const cache=await caches.open(name);
     const core=['index.html','assets/app.js','assets/symbols.js','assets/engine.js','assets/office.css'];
-    const art=['assets/office.webp','assets/locations.webp', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
+    const art=['assets/office.webp','assets/locations.webp','assets/obscured.svg', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
     const entries=new Set((await cache.keys()).map(request=>request.url));
     const local=file=>new URL(file,base).href;
     const missing=core.concat(art).filter(file=>!entries.has(local(file)));
