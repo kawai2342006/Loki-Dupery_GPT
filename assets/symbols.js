@@ -39,7 +39,8 @@ const strokes={
  alert:'M12 2 1 21h22ZM12 9v4m0 4v.2',
  trash:'M4 6h16m-14 0 1 15h10l1-15M9 6V3h6v3m-5 4v7m4-7v7',
  sound:'M11 5 6 9H3v6h3l5 4ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13',
- mute:'M11 5 6 9H3v6h3l5 4ZM22 9l-6 6M16 9l6 6'
+ mute:'M11 5 6 9H3v6h3l5 4ZM22 9l-6 6M16 9l6 6',
+ music:'M9 18V5l12-2v13M9 18a3 3 0 1 1-2-2.83M21 16a3 3 0 1 1-2-2.83'
 };
 function icon(name){
   return `<svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="${strokes[name]}"/></svg>`;

@@ -1,10 +1,11 @@
 // Scoped to the current Pages folder. Only app files listed below are served.
 const prefix='dupery-office:'+self.registration.scope+':';
-const nameOfCache=prefix+'b4f90d6e82c1';
+const nameOfCache=prefix+'c7d31e5a98b4';
 const shell=['index.html','assets/engine.js','assets/app.js','assets/symbols.js','assets/office.css'];
 const pictures=[
   "assets/locations.webp",
   "assets/badge.svg",
+  "assets/bgm.mp3",
   "assets/icon-192.png",
   "assets/icon-512.png",
   "assets/obscured.svg",
@@ -112,6 +113,30 @@ self.addEventListener('activate',event=>event.waitUntil((async()=>{
   await Promise.all(keys.filter(key=>key.startsWith(prefix)&&key!==nameOfCache).map(key=>caches.delete(key)));
   await self.clients.claim();
 })()));
+async function serveMedia(request,response){
+  const range=request.headers.get('range');
+  if(!range)return response;
+  const buf=await response.clone().arrayBuffer();
+  const total=buf.byteLength;
+  const m=/^bytes=(\d*)-(\d*)$/i.exec(range.trim());
+  if(!m)return response;
+  let start=m[1]===''?0:Number(m[1]);
+  let end=m[2]===''?total-1:Math.min(Number(m[2]),total-1);
+  if(m[1]===''&&m[2]!==''){
+    const suffix=Number(m[2]);
+    start=Math.max(0,total-suffix);
+    end=total-1;
+  }
+  if(isNaN(start)||isNaN(end)||start>end||start>=total){
+    return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+total}});
+  }
+  const slice=buf.slice(start,end+1);
+  const headers=new Headers(response.headers);
+  headers.set('Content-Range',`bytes ${start}-${end}/${total}`);
+  headers.set('Content-Length',String(slice.byteLength));
+  headers.set('Accept-Ranges','bytes');
+  return new Response(slice,{status:206,statusText:'Partial Content',headers});
+}
 self.addEventListener('fetch',event=>{
   if(event.request.method!=='GET')return;
   const url=new URL(event.request.url);
@@ -122,17 +147,18 @@ self.addEventListener('fetch',event=>{
   event.respondWith((async()=>{
     const cache=await caches.open(nameOfCache);
     const hit=await cache.match(file);
-    if(hit)return hit;
+    if(hit)return serveMedia(event.request,hit);
     try{
-      const live=await fetch(event.request);
+      const live=await fetch(new Request(file));
       if(live.ok){
         try{await cache.put(file,live.clone())}catch{}
-        return live;
+        return serveMedia(event.request,live);
       }
-      return (await cache.match(file))||live;
+      const fallback=await cache.match(file);
+      return fallback?serveMedia(event.request,fallback):live;
     }catch(err){
       const copy=await cache.match(file);
-      if(copy)return copy;
+      if(copy)return serveMedia(event.request,copy);
       throw err;
     }
   })());

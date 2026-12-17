@@ -2953,7 +2953,7 @@ function ringClockTower(state, hour, forcedExtra = false) {
       const maxD = Math.max(...targets.map(t => manhattan(sniper.idx, t.idx, state.size)));
       const furthest = targets.filter(t => manhattan(sniper.idx, t.idx, state.size) === maxD);
       const victim = pick(furthest);
-      killRole(state, victim, '狙擊手');
+      killRole(state, victim, '狙擊手', sniper);
       if (state.status !== 'playing') return;
     }
   }
@@ -3045,7 +3045,7 @@ function advanceTime(state, hours) {
         targets = targets.filter(t => t.alignment === 'good');
       }
       if (targets.length > 0) {
-        killRole(state, pick(targets), '職業殺手');
+        killRole(state, pick(targets), '職業殺手', hitman);
         if (state.status !== 'playing') return;
       }
     }
@@ -3056,7 +3056,7 @@ function advanceTime(state, hours) {
       if (sk) {
         const targets = getAdjacentRoles(state, sk.idx).filter(t => !t.dead && !t.arrested && t.alignment === 'good');
         if (targets.length > 0) {
-          killRole(state, pick(targets), '連環殺手');
+          killRole(state, pick(targets), '連環殺手', sk);
           if (state.status !== 'playing') return;
         }
       }
@@ -3079,7 +3079,7 @@ function advanceTime(state, hours) {
         if (Math.random() < chance) {
           const innos = roles.filter(t => !t.dead && !t.arrested && t.realClass === 'Innocent');
           if (innos.length > 0) {
-            killRole(state, pick(innos), '外科醫生');
+            killRole(state, pick(innos), '外科醫生', surg);
             if (state.status !== 'playing') return;
           }
         }
@@ -3147,11 +3147,11 @@ function advanceTime(state, hours) {
 function triggerSawbonesKill(state, sawbonesTile) {
   const targets = getRoleTiles(state).filter(t => !t.dead && !t.arrested && t.realClass !== 'Meddler' && t.idx !== sawbonesTile.idx);
   if (targets.length > 0) {
-    killRole(state, pick(targets), '鋸骨醫');
+    killRole(state, pick(targets), '鋸骨醫', sawbonesTile);
   }
 }
 
-function killRole(state, tile, cause) {
+function killRole(state, tile, cause, killerTile = null) {
   if (!tile || tile.dead || tile.arrested) return false;
   // Scoundrel cannot be killed unless last alive unarrested true evil
   if (tile.realRole === 'Scoundrel' && !tile.tainted && countAliveUnarrestedTrueEvils(state) > 1) {
@@ -3160,6 +3160,9 @@ function killRole(state, tile, cause) {
   }
   tile.dead = true;
   tile.meta.killedBy = cause;
+  if (killerTile) {
+    killerTile.meta.killedAddrs = uniq([...(killerTile.meta.killedAddrs || []), tile.addr]);
+  }
   addLog(state, `☠️ #${tile.addr} 身亡！（死因線索已遺失）`, 'danger');
 
   // Mortal Dread quirk
@@ -3234,7 +3237,7 @@ function investigateTile(state, idx) {
   const mole = getRoleTiles(state).find(t => t.realRole === 'Mole' && !t.investigated && !t.dead && !t.arrested && !t.tainted);
   if (mole && tile.alignment === 'good' && Math.random() < 0.5) {
     addLog(state, `🔍 你打開了 #${tile.addr} 的門，但暗處的襲擊者瞬間將其滅口！`, 'danger');
-    killRole(state, tile, '鼴鼠');
+    killRole(state, tile, '鼴鼠', mole);
     if (state.status === 'playing') advanceTime(state, 2);
     return { ok: true };
   }
@@ -3304,7 +3307,8 @@ function arrestTile(state, idx) {
       penalty=applyWrongArrestPenalty(state, tile);
       if (state.status !== 'playing') return { ok: true, penalty };
     }
-    killRole(state, tile, '刺客');
+    const assassinTile = getRoleTiles(state).find(t => t.realRole === 'Assassin');
+    killRole(state, tile, '刺客', assassinTile);
     if (state.status === 'playing') {
       advanceTime(state, 1);
       checkWin(state);
@@ -3475,7 +3479,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     for (const tIdx of targets) {
       const target = state.board[tIdx];
       if (target && !target.dead && !target.arrested && Math.random() < 0.5) {
-        killRole(state, target, '扼殺者');
+        killRole(state, target, '扼殺者', actor);
         if (state.status !== 'playing') return;
       }
     }
@@ -3503,7 +3507,7 @@ function executeAbility(state, actorIdx, rawTargets) {
       ? `${fmtSpeech('vigilante.hit', { addr: target.addr })}（實為邪惡）`
       : `${fmtSpeech('vigilante.miss', { addr: target.addr })}（實為善良）`;
     if (!lying && target.alignment === 'evil') {
-      const killed = killRole(state, target, '法外義警');
+      const killed = killRole(state, target, '法外義警', actor);
       const msg = killed ? fmtSpeech('vigilante.hit', { addr: target.addr }) : fmtSpeech('vigilante.miss', { addr: target.addr });
       pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
       logAbility('🔫', '法外義警', msg, killed ? 'good' : 'warn');
@@ -3623,7 +3627,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     if (!lying) {
       const killChance = targetWasTainted ? 1.0 : 0.5;
       if (Math.random() < killChance) {
-        killRole(state, target, '跟蹤狂');
+        killRole(state, target, '跟蹤狂', actor);
       }
     }
     logAbility('👤', '跟蹤狂', `複製了 #${target.addr}（${getRoleZh(target.shownRole)}）！`, 'info');

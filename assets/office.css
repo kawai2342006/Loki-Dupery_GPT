@@ -1635,6 +1635,32 @@ input.codex-search,select.codex-search{font-size:16px}
  .file-quote.truth-review{font-size:6.5px}
 }
 
+/* Home & Settings/Tools Background Music controls */
+.bgm-pill{position:absolute;top:10px;right:10px;z-index:4;display:flex;align-items:center;gap:6px;padding:4px 9px 4px 5px;border-radius:999px;background:#0a171fd9;border:1px solid #d6b06666;box-shadow:0 4px 16px #00000073;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+.bgm-inline{display:flex;align-items:center;gap:7px;flex:0 1 auto}
+.bgm-mute-btn{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none;color:var(--gold);background:#162b35;border:1px solid #d6b06655}
+.bgm-mute-btn.is-muted{color:var(--ink-muted);background:#122129;border-color:var(--border)}
+.bgm-mute-btn .ic{width:15px;height:15px}
+.bgm-slider{-webkit-appearance:none;appearance:none;width:82px;height:24px;background:transparent;cursor:pointer;touch-action:none;margin:0}
+.bgm-inline .bgm-slider{width:112px}
+.bgm-slider::-webkit-slider-runnable-track{height:4px;border-radius:999px;background:linear-gradient(90deg,var(--gold) 0%,var(--gold) var(--val,45%),#2d4550 var(--val,45%),#2d4550 100%)}
+.bgm-slider::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:14px;height:14px;margin-top:-5px;border-radius:50%;background:#ffe19c;border:1.5px solid #2b1d08;box-shadow:0 1px 4px #0009}
+.bgm-slider::-moz-range-track{height:4px;border-radius:999px;background:#2d4550}
+.bgm-slider::-moz-range-progress{height:4px;border-radius:999px;background:var(--gold)}
+.bgm-slider::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:#ffe19c;border:1.5px solid #2b1d08;box-shadow:0 1px 4px #0009}
+.bgm-pct{min-width:30px;text-align:right;font:700 11px var(--font-mono);color:var(--ink-dim);white-space:nowrap}
+@media(max-width:360px){
+ .bgm-pill{top:7px;right:7px;padding:3px 7px 3px 4px;gap:4px}
+ .bgm-slider{width:64px}
+ .bgm-inline .bgm-slider{width:88px}
+}
+@media(orientation:landscape) and (max-height:352px){
+ .bgm-pill{top:6px;right:6px;padding:2px 6px 2px 4px}
+ .bgm-mute-btn{width:24px;height:24px}
+ .bgm-slider{width:68px}
+}
+
+
 
 
 

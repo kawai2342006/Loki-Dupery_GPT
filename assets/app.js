@@ -19,6 +19,8 @@ const DEFAULT_META = {
   emojiOnly: false,
   rosterLayout: 'compact',
   soundEnabled: true,
+  bgmVolume: 0.45,
+  bgmMuted: false,
 };
 
 const TOOL_COLORS = [
@@ -172,6 +174,8 @@ function loadMeta() {
     const m={ ...DEFAULT_META, ...parsed };
     m.maxUnlockedTier=Math.max(1,Math.min(9,Number(m.maxUnlockedTier)||1));
     m.selectedTier=Math.max(1,Math.min(m.selectedTier,m.unlockAllTiers?9:m.maxUnlockedTier));
+    m.bgmVolume=Math.max(0,Math.min(1,Number.isFinite(Number(m.bgmVolume))?Number(m.bgmVolume):0.45));
+    m.bgmMuted=Boolean(m.bgmMuted);
     return m;
   } catch {
     return { ...DEFAULT_META, clearedStandard:[], clearedChallenge:[] };
@@ -232,7 +236,7 @@ function resumeActiveRun(){
 }
 function resetAllProgress(){
   if(!confirm('重置所有解鎖階級、調查進度與戰績？'))return;
-  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled};
+  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled,bgmVolume:APP.meta.bgmVolume,bgmMuted:APP.meta.bgmMuted};
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
 }
@@ -784,6 +788,7 @@ const SFX = (() => {
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
   }
   return {
+    getCtx,
     unlock,
     stopBell,
     knock: () => run(playKnock),
@@ -792,6 +797,140 @@ const SFX = (() => {
     bell: (delaySec = 0) => run(ac => playBell(ac, delaySec)),
   };
 })();
+
+// ============================================================
+// Background Music Controller (offline-cached MP3, iOS-safe GainNode volume)
+// ============================================================
+const BGM = (() => {
+  let audio = null, gainNode = null, routed = false, wantPlay = false;
+  function getAudio() {
+    if (audio || typeof Audio === 'undefined') return audio;
+    try {
+      audio = new Audio('./assets/bgm.mp3');
+      audio.loop = true;
+      audio.preload = 'auto';
+      audio.playsInline = true;
+    } catch { return null; }
+    return audio;
+  }
+  function connectGain(el) {
+    if (routed || !el) return;
+    const ac = SFX.getCtx();
+    if (!ac || typeof ac.createMediaElementSource !== 'function') return;
+    try {
+      const src = ac.createMediaElementSource(el);
+      gainNode = ac.createGain();
+      src.connect(gainNode).connect(ac.destination);
+      el.volume = 1;
+      routed = true;
+    } catch {}
+  }
+  function effectiveVol() {
+    if (!APP?.meta || APP.meta.bgmMuted) return 0;
+    return Math.max(0, Math.min(1, Number(APP.meta.bgmVolume ?? 0.45)));
+  }
+  function applyGain(vol) {
+    if (routed && gainNode) {
+      const ac = SFX.getCtx();
+      if (ac) {
+        try { gainNode.gain.setTargetAtTime(vol, ac.currentTime, 0.015); } catch { gainNode.gain.value = vol; }
+      } else {
+        gainNode.gain.value = vol;
+      }
+    } else if (audio) {
+      try { audio.volume = vol; } catch {}
+    }
+  }
+  function sync(fromGesture = false) {
+    const vol = effectiveVol();
+    const el = getAudio();
+    if (!el) return;
+    if (vol <= 0 || document.hidden) {
+      applyGain(0);
+      try { el.pause(); } catch {}
+      return;
+    }
+    if (!fromGesture && !wantPlay) return;
+    wantPlay = true;
+    const ac = SFX.getCtx();
+    if (ac && ac.state !== 'running') {
+      try { ac.resume().catch(() => {}); } catch {}
+    }
+    connectGain(el);
+    applyGain(vol);
+    if (el.paused) {
+      try {
+        const p = el.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+    }
+  }
+  function onGesture() {
+    if (effectiveVol() > 0 && (!wantPlay || (audio && audio.paused))) {
+      sync(true);
+    }
+  }
+  if (typeof document !== 'undefined') {
+    document.addEventListener('pointerdown', onGesture, { capture: true, passive: true });
+    document.addEventListener('keydown', onGesture, { capture: true, passive: true });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        if (audio) try { audio.pause(); } catch {}
+      } else if (wantPlay && effectiveVol() > 0) {
+        sync(false);
+      }
+    });
+  }
+  return { sync, effectiveVol };
+})();
+
+function syncBgmControlsDom() {
+  const muted = Boolean(APP.meta.bgmMuted || APP.meta.bgmVolume <= 0);
+  const pct = Math.round((muted ? 0 : APP.meta.bgmVolume) * 100);
+  document.querySelectorAll('[data-bgm-slider]').forEach(el => {
+    if (Number(el.value) !== pct) el.value = String(pct);
+    el.style.setProperty('--val', pct + '%');
+  });
+  document.querySelectorAll('[data-bgm-pct]').forEach(el => {
+    el.textContent = muted ? '靜音' : pct + '%';
+  });
+  document.querySelectorAll('[data-bgm-mute]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String(muted));
+    btn.setAttribute('aria-label', muted ? '取消背景音樂靜音' : '靜音背景音樂');
+    btn.classList.toggle('is-muted', muted);
+    btn.innerHTML = icon(muted ? 'mute' : 'music');
+  });
+}
+function onBgmVolumeInput(raw) {
+  const pct = Math.max(0, Math.min(100, Number(raw) || 0));
+  APP.meta.bgmVolume = pct / 100;
+  APP.meta.bgmMuted = pct === 0;
+  BGM.sync(true);
+  syncBgmControlsDom();
+}
+function onBgmVolumeCommit() {
+  saveMeta();
+}
+function toggleBgmMute() {
+  if (APP.meta.bgmMuted || APP.meta.bgmVolume <= 0) {
+    APP.meta.bgmMuted = false;
+    if (APP.meta.bgmVolume <= 0) APP.meta.bgmVolume = 0.45;
+  } else {
+    APP.meta.bgmMuted = true;
+  }
+  saveMeta();
+  BGM.sync(true);
+  syncBgmControlsDom();
+}
+function renderBgmControl(cls = 'bgm-pill') {
+  const muted = Boolean(APP.meta.bgmMuted || APP.meta.bgmVolume <= 0);
+  const pct = Math.round((muted ? 0 : APP.meta.bgmVolume) * 100);
+  return `<div class="${cls}" role="group" aria-label="背景音樂音量">
+    <button type="button" class="bgm-mute-btn ${muted ? 'is-muted' : ''}" data-bgm-mute aria-pressed="${muted}" aria-label="${muted ? '取消背景音樂靜音' : '靜音背景音樂'}" onclick="toggleBgmMute()">${icon(muted ? 'mute' : 'music')}</button>
+    <input class="bgm-slider" data-bgm-slider type="range" min="0" max="100" step="1" value="${pct}" style="--val:${pct}%" aria-label="背景音樂音量大小" oninput="onBgmVolumeInput(this.value)" onchange="onBgmVolumeCommit()" />
+    <span class="bgm-pct" data-bgm-pct>${muted ? '靜音' : pct + '%'}</span>
+  </div>`;
+}
 
 let _bellTrackKey = null;
 let _bellTrackCount = 0;
@@ -1646,6 +1785,7 @@ function renderHome(){
   const slots=feature.length;
   return `<div class="lobby">
     <section class="poster">
+      ${renderBgmControl('bgm-pill')}
       <div class="brand">
         <div class="eyebrow"><span></span>THE OFFICE<span></span></div>
         <h1>DUPERY</h1>
@@ -1834,6 +1974,7 @@ function fmtRoleNameHtml(roleId) {
 function getTruthReviewLines(tile) {
   const lines = [];
   const m = tile.meta || {};
+  if (m.killedAddrs?.length) lines.push(`我擊殺了 ${m.killedAddrs.map(a => '#' + a).join('、')}。`);
   if (m.barkeepTargetAddr) lines.push(`我把 #${m.barkeepTargetAddr} 變成了${fmtRoleNameHtml('Drunkard')}。`);
   if (m.turnedAddrs?.length) lines.push(`我策反了 ${m.turnedAddrs.map(a => '#' + a).join('、')}。`);
   if (m.recruitedAddrs?.length) lines.push(`我招募了 ${m.recruitedAddrs.map(a => '#' + a).join('、')}。`);
@@ -1863,8 +2004,8 @@ function renderTruthMarks(tile) {
   const parts = [];
   if (tile.obscured) parts.push(truthObscuredArt());
   if (tile.tainted) parts.push(truthTaintArt());
+  if (tile.arrested) parts.push(truthCuffsArt());
   if (tile.dead) parts.push(truthSkullArt());
-  else if (tile.arrested) parts.push(truthCuffsArt());
   return parts.length ? `<span class="truth-marks">${parts.join('')}</span>` : '';
 }
 function renderTile(g,tile,highlights,pa,actor,cfg){
@@ -2059,6 +2200,10 @@ function renderToolkitBar(g) {
           ${APP.meta.soundEnabled ? '已開啟' : '已關閉'}
         </button>
       </div>
+      <div class="toolkit-audio">
+        <span class="muted">${icon('music')} 背景音樂</span>
+        ${renderBgmControl('bgm-inline')}
+      </div>
     </div>
   `;
 }
@@ -2189,6 +2334,7 @@ function renderInspector(g, tile) {
     if (tile.meta.convertedAddrs?.length) bits.push(`陣營轉化目標：${tile.meta.convertedAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.turnedEvilBy) bits.push(`陣營變更：${tile.meta.turnedEvilBy}`);
     if (tile.meta.convertedBy) bits.push(`陣營轉化：${tile.meta.convertedBy}`);
+    if (tile.meta.killedAddrs?.length) bits.push(`擊殺目標：${tile.meta.killedAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.killedBy) bits.push(`死因：遭「${tile.meta.killedBy}」殺害`);
     if (tile.obscured) bits.push(`原本處於模糊狀態`);
     truthHtml = `<div class="truth-box">${bits.map((bit,i)=>i===0?bit:esc(bit)).join(' · ')}</div>`;
@@ -2720,6 +2866,11 @@ function renderModal() {
         <div class="codex-item-desc dim">${APP.meta.emojiOnly?'目前使用原版 Emoji。':'目前使用陣營圖示，缺圖時自動顯示原版 Emoji。'}</div>
       </div>
       <div class="codex-item">
+        <div class="codex-item-head"><strong>背景音樂</strong>
+        ${renderBgmControl('bgm-inline')}</div>
+        <div class="codex-item-desc dim">調整辦公室爵士背景音樂音量或一鍵靜音，支援離線播放；主頁右上角與遊戲內「工具」亦可隨時調整。</div>
+      </div>
+      <div class="codex-item">
         <div class="codex-item-head"><strong>操作音效</strong>
         <div style="display:flex;gap:6px;align-items:center">
           ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽</button>`:''}
@@ -2950,7 +3101,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='b4f90d6e82c1';
+const offlineBuild='c7d31e5a98b4';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
@@ -2992,7 +3143,7 @@ async function verifyFlight(repair){
     if(!(await caches.keys()).includes(name))throw Error('version pending');
     const cache=await caches.open(name);
     const core=['index.html','assets/app.js','assets/symbols.js','assets/engine.js','assets/office.css'];
-    const art=['assets/office.webp','assets/locations.webp','assets/obscured.svg', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
+    const art=['assets/office.webp','assets/locations.webp','assets/obscured.svg','assets/bgm.mp3', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
     const entries=new Set((await cache.keys()).map(request=>request.url));
     const local=file=>new URL(file,base).href;
     const missing=core.concat(art).filter(file=>!entries.has(local(file)));
