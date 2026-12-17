@@ -72,25 +72,73 @@ function visualArt(vis){
   return icon(type || 'door');
 }
 
-// Heavy ink-outlined crossed steel chains overlay (anchored over portrait artwork)
-const CHAIN_STRAND = (() => {
-  const link = x => `<g transform="translate(${x} 0)">`
-    + `<path fill-rule="evenodd" fill="#8d979f" stroke="#080b0e" stroke-width="3.2" stroke-linejoin="round" d="M-16-4.2A4.8 4.8 0 0 1-11.2-9H11.2A4.8 4.8 0 0 1 16-4.2V4.2A4.8 4.8 0 0 1 11.2 9H-11.2A4.8 4.8 0 0 1-16 4.2ZM-8.4-3.1H8.4A1.6 1.6 0 0 1 10-1.5V1.5A1.6 1.6 0 0 1 8.4 3.1H-8.4A1.6 1.6 0 0 1-10 1.5V-1.5A1.6 1.6 0 0 1-8.4-3.1Z"/>`
-    + `<path fill="none" stroke="#cdd6dc" stroke-width="2" stroke-linecap="round" d="M-11.5-6H11.5"/>`
-    + `<path fill="none" stroke="#505a61" stroke-width="1.8" stroke-linecap="round" d="M-11 6.2H11"/>`
-    + `</g>`;
-  const bridge = x => `<g transform="translate(${x} 0)">`
-    + `<rect x="-10.8" y="-4.1" width="21.6" height="8.2" rx="3.8" fill="#6b757d" stroke="#080b0e" stroke-width="3"/>`
-    + `<path d="M-6.8-1.4H6.8" stroke="#c8d1d7" stroke-width="1.9" stroke-linecap="round"/>`
-    + `</g>`;
-  return link(-38) + link(0) + link(38) + bridge(-19) + bridge(19);
-})();
+// The two halves meet at the brass lock. All motion is clipped to the header.
+function arrestChainsArt(){
+  const link=x=>`<g transform="translate(${x} 13)" stroke-linejoin="round">
+    <rect x="-11" y="-6.6" width="22" height="13.2" rx="6" fill="#10171e" stroke="#080f14" stroke-width="3"/>
+    <rect x="-9.8" y="-5.3" width="19.6" height="10.6" rx="4.7" fill="none" stroke="#91aabd" stroke-width="3.9"/>
+    <path d="M-9.6-1Q-9.3-5.9-5-5.9H5Q9-5.9 9.6-2" stroke="#f1f8fa" stroke-width="1.65" stroke-linecap="round" fill="none"/>
+    <path d="M-6 5.8H6" stroke="#617a90" stroke-width="1.3"/>
+  </g>`;
+  const joint=x=>`<g transform="translate(${x} 13)">
+    <rect x="-8" y="-2.9" width="16" height="5.8" rx="2.7" fill="#7990a1" stroke="#101923" stroke-width="1.7"/>
+    <path d="M-5-1H5" stroke="#e4f4ff" stroke-width="1.6" stroke-linecap="round"/>
+  </g>`;
+  const side=link(8)+link(34)+joint(21)+joint(47);
+  return `<span class="tile-seal seal-chains" aria-hidden="true">
+    <svg viewBox="0 0 108 26" preserveAspectRatio="xMidYMid slice">
+      <g class="chain-a">${side}</g>
+      <g class="chain-b"><g transform="translate(108) scale(-1 1)">${side}</g></g>
+      <g class="brass-lock">
+        <path d="M47 13V9a7 7 0 0114 0v4" fill="none" stroke="#1b1008" stroke-width="6"/>
+        <path d="M47 13V9a7 7 0 0114 0v4" fill="none" stroke="#ffe1a0" stroke-width="3.3"/>
+        <rect x="42.5" y="9.4" width="23" height="15.5" rx="3" stroke="#160f0b" stroke-width="2" fill="#bd732a"/>
+        <rect x="43.5" y="10" width="21" height="12.8" rx="2" fill="#ffc560"/>
+        <path d="M45 11H63M45 13V20" stroke="#fff0b8" stroke-width="1.8" stroke-linecap="round"/>
+        <path fill="#412919" d="M52.6 17.5a2.9 2.9 0 113 0l1.1 4h-5.1Z"/>
+      </g>
+    </svg></span>`;
+}
 
-function arrestChainsArt() {
-  return `<span class="tile-seal seal-chains" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">`
-    + `<g class="chain-strand chain-a"><g transform="translate(50 50) rotate(-36)">${CHAIN_STRAND}</g></g>`
-    + `<g class="chain-strand chain-b"><g transform="translate(50 50) rotate(36)">${CHAIN_STRAND}</g></g>`
-    + `</svg></span>`;
+// Local SVG artwork, with its origin at the grip and the anvil at y=76.
+// No fragment IDs: two identical blood traces can be drawn without a clue.
+function gavelArt(){
+  return `<svg viewBox="0 -13 120 109" aria-hidden="true" fill="none" stroke-linejoin="round" stroke-linecap="round">
+    <ellipse cx="38" cy="89" rx="34" ry="4.5" fill="#100d21" opacity=".8"/>
+    <path d="M10 82L16 76H60L66 82V88H10Z" fill="#593466" stroke="#170d20" stroke-width="3"/>
+    <path d="M11 82L17 76H59L65 82Z" fill="#ffe2a0"/>
+    <path d="M10 84H66V88H10Z" fill="#a36543"/>
+    <path d="M12 85H63" stroke="#ffd57b" stroke-width="2"/>
+    <rect x="15" y="74" width="46" height="5" rx="2.4" fill="#c494ea" stroke="#231129" stroke-width="1.7"/>
+    <path d="M19 75.5H56" stroke="#fff2cb" stroke-width="2"/>
+    <g class="gavel-wave" opacity="0"><ellipse cx="38" cy="76" rx="28" ry="6.6" stroke="#ffdf93" stroke-width="1.9"/></g>
+    <g class="gavel-arm">
+      <path d="M40 46H70L99 44Q107 40 111 48V56Q108 64 99 60L70 58H40Z" fill="#623973" stroke="#130c21" stroke-width="3.3"/>
+      <path d="M55 47L102 45Q106 44 109 48L60 51Z" fill="#dab3fb"/>
+      <path d="M59 55L106 56L104 59L60 57Z" fill="#3c254a"/>
+      <path d="M64 46L72 47V57L64 58Z" fill="#f4b35d" stroke="#2d1731" stroke-width="1.5"/>
+      <path d="M67 47V55M104 45V55" stroke="#ffebae" stroke-width="2.6"/>
+      <rect x="20" y="33" width="34" height="38" rx="4" fill="#552872" stroke="#180e26" stroke-width="3.5"/>
+      <path d="M21 37H49V67H21Z" fill="#9153b1"/>
+      <path d="M23 37H32V67H23Z" fill="#c78de7"/>
+      <path d="M25 37V67" stroke="#f3d8ff" stroke-width="2.4"/>
+      <path d="M47 38V65" stroke="#69377d" stroke-width="2"/>
+      <rect x="17" y="39" width="40" height="6" rx="2" fill="#ffc269" stroke="#391c2b" stroke-width="2"/>
+      <rect x="17" y="59" width="40" height="6" rx="2" fill="#ffc269" stroke="#391c2b" stroke-width="2"/>
+      <path d="M20 41H42M20 61H42" stroke="#fff2bc" stroke-width="2"/>
+      <path d="M37 45L44 52L37 59L30 52Z" fill="#fff0b2" stroke="#49253c" stroke-width="1.8"/>
+      <path d="M37 48L41 52L37 56L33 52Z" fill="#864185"/>
+      <rect x="14" y="28" width="46" height="11" rx="4" fill="#ba773e" stroke="#231424" stroke-width="3"/>
+      <rect x="14" y="65" width="46" height="11" rx="3.7" fill="#b87447" stroke="#231424" stroke-width="3"/>
+      <path d="M17 30H53L50 36H17ZM17 67H53L50 73H17Z" fill="#f6bc63"/>
+      <path d="M19 31H41M19 68H41" stroke="#fff4c9" stroke-width="2.8"/>
+    </g>
+    <g class="gavel-rays" opacity="0" stroke="#ffda7c" stroke-width="3.2">
+      <path d="M12 68L3 61M10 74H3M66 69L78 62M69 75H88M68 81L77 84" />
+      <path d="M6 47V55M2 51H10M90 64V73M86 68H94" stroke="#fff8cf" stroke-width="2.5"/>
+      <path d="M16 76H59" stroke="#fff8e2" stroke-width="4"/>
+    </g>
+  </svg>`;
 }
 
 // Noir graphic-novel gunshot hole, torn paper burst & crimson blood splatter for killed roles

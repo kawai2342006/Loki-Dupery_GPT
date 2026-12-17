@@ -260,7 +260,6 @@ function closeModal(all=false){
 }
 function render(){
   cardGesture.cancel();
-  syncClockRingAudio();
   syncTileEffects();
   const root=document.getElementById('app');
   if(penaltyTimer && (APP.screen!=='game' || APP.game!==APP._lastRenderedGame)) clearMisArrest();
@@ -277,6 +276,8 @@ function render(){
   const renderers={home:renderHome,leads:renderLeads,game:renderGame,stamps:renderStamps,victory:renderVictory};
   root.dataset.page=APP.screen;
   root.innerHTML=`<div id="scene" ${APP.modal?'inert aria-hidden="true"':''}>${renderers[APP.screen]()}</div>`+(APP.modal?renderModal():'');
+  const courtOpening=judgeCue.sync();
+  syncClockRingAudio(courtOpening ? GAVEL_END_MS/1000 : .28);
   document.documentElement.classList.toggle('modal-open',!!APP.modal);
   APP._lastRenderedScreen=APP.screen;
   APP._lastRenderedGame=APP.game;
@@ -506,6 +507,36 @@ function choosePostStamp(idx) {
 // ============================================================
 // Offline Web Audio SFX (100% procedural, zero external files)
 // ============================================================
+// A close, dry wooden impact with the pitch of a hardwood block and
+// short early reflections. The sound generator has its own RNG.
+const GAVEL_HITS_MS = [430, 1060];
+const GAVEL_END_MS = 1690;
+function makeGavelSample(rate) {
+  const samples = new Float32Array(Math.ceil(rate * .51));
+  let seed=96147, low=0, slow=0;
+  const tau=2*Math.PI;
+  const modes=[[176,.29,.062],[318,.40,.053],[491,.31,.044],[768,.23,.034],
+    [1185,.27,.022],[1720,.21,.018],[2396,.12,.013],[3617,.08,.009]];
+  const dry=new Float32Array(samples.length);
+  for(let i=0;i<dry.length;i++) {
+    const t=i/rate;
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    const noise=seed/2147483648-1;
+    low+=Math.min(.95,21500/rate)*(noise-low);
+    slow+=Math.min(.95,4000/rate)*(low-slow);
+    let x=(low-slow)*1.24*Math.exp(-t/.010)+noise*.32*Math.exp(-t/.0026);
+    const bend=t+.00034*(1-Math.exp(-t/.005));
+    for(const [hz,volume,decay] of modes) x+=volume*Math.sin(tau*hz*bend)*Math.exp(-t/decay);
+    dry[i]=Math.tanh(x*1.12)*Math.min(1,t/.00065);
+  }
+  samples.set(dry);
+  for(const [time,weight] of [[.017,.17],[.023,-.11],[.039,.1],[.056,.076],[.076,-.06],[.095,.047],[.124,.033],[.160,-.026],[.197,.018],[.25,-.012]]) {
+    const delay=Math.round(rate*time);
+    for(let i=delay;i<samples.length;i++)samples[i]+=dry[i-delay]*weight;
+  }
+  return samples;
+}
+
 const SFX = (() => {
   let ctx = null, noiseBuf = null, primed = false;
   function getCtx() {
@@ -724,6 +755,41 @@ const SFX = (() => {
       o.start(now + 0.052); o.stop(now + 0.052 + dur + 0.01);
     }
   }
+  // One shared sound for the board. An old async resume must never ring
+  // after a mute, a page change, or the end of an investigation lock.
+  let gavelBuffer=null, gavelBus=null, gavelToken=0;
+  function stopGavel(){
+    gavelToken++;
+    if(gavelBus){try{gavelBus.disconnect();}catch{} gavelBus=null;}
+  }
+  function gavel(started){
+    stopGavel();
+    const token=gavelToken;
+    run(ac=>{
+      if(token!==gavelToken || !APP.meta.soundEnabled || document.hidden)return;
+      if(!gavelBuffer || gavelBuffer.sampleRate!==ac.sampleRate){
+        const wave=makeGavelSample(ac.sampleRate);
+        gavelBuffer=ac.createBuffer(1,wave.length,ac.sampleRate);
+        gavelBuffer.getChannelData(0).set(wave);
+      }
+      const bus=ac.createGain();
+      bus.connect(ac.destination);
+      gavelBus=bus;
+      const zero=ac.currentTime-(performance.now()-started)/1000;
+      GAVEL_HITS_MS.forEach((ms,i)=>{
+        const when=zero+ms/1000;
+        if(when<ac.currentTime-.05)return;
+        const src=ac.createBufferSource();
+        const gain=ac.createGain();
+        src.buffer=gavelBuffer;
+        src.playbackRate.value=i===0 ? 1.035 : .975;
+        gain.gain.value=i===0 ? .74 : .88;
+        src.connect(gain).connect(bus);
+        src.start(Math.max(when,ac.currentTime));
+      });
+    });
+  }
+
   // Resonant noir bronze clock tower bell (exactly 3 tolls, never looping)
   let activeBellGain = null;
   function stopBell() {
@@ -790,6 +856,7 @@ const SFX = (() => {
   return {
     getCtx,
     unlock,
+    gavel, stopGavel,
     stopBell,
     knock: () => run(playKnock),
     cuff: () => run(playCuff),
@@ -932,9 +999,85 @@ function renderBgmControl(cls = 'bgm-pill') {
   </div>`;
 }
 
+// Both the mallet and the two Web Audio attacks use the same timestamps.
+function gavelPose(ms,reduced=false) {
+  const [a,b]=GAVEL_HITS_MS;
+  const clamp=x=>Math.max(0,Math.min(1,x));
+  const lift=(from,to,t)=>from+(to-from)*(.5-.5*Math.cos(Math.PI*clamp(t)));
+  const drop=(from,t)=>from*(1-Math.pow(clamp(t),2.35));
+  const since=ms>=b?ms-b:ms-a;
+  const progress=clamp(since/245);
+  const angle=ms<a-132?lift(9,28,ms/(a-132)):
+    ms<a?drop(28,(ms-a+132)/132):
+    ms<a+108?lift(0,9,(ms-a)/108):
+    ms<b-142?lift(9,30,(ms-a-108)/(b-142-a-108)):
+    ms<b?drop(30,(ms-b+142)/142):lift(0,8,(ms-b)/124);
+  return {
+    opacity:reduced?1:Math.min(clamp(ms/120),clamp((GAVEL_END_MS-ms)/240)),
+    angle:reduced?15:angle,
+    rays:reduced||since<0?0:1-clamp((since-34)/144),
+    wave:reduced||since<0?0:1-progress,
+    radius:28+progress*32
+  };
+}
+
+// Runs once per lock transition. The scene DOM can be replaced on every
+// tap, so reattach the current frame without restarting the timeline.
+const judgeCue=(()=>{
+  let game=null,wasLocked=false,started=null,frame=null,views=[],reduced=false;
+  function stop(){
+    if(frame!==null)cancelAnimationFrame(frame);
+    frame=null;
+    started=null;
+    views.forEach(v=>v.host.style.opacity='0');
+    views=[];
+    SFX.stopGavel();
+  }
+  function draw(){
+    const elapsed=performance.now()-started;
+    if(elapsed>=GAVEL_END_MS || document.hidden){stop();return;}
+    const p=gavelPose(elapsed,reduced);
+    for(const v of views){
+      v.host.style.opacity=String(p.opacity);
+      v.arm.setAttribute('transform',`rotate(${p.angle.toFixed(2)} 99 52)`);
+      v.rays.setAttribute('opacity',String(p.rays));
+      v.wave.setAttribute('opacity',String(p.wave));
+      v.ellipse.setAttribute('rx',String(p.radius));
+    }
+    frame=requestAnimationFrame(draw);
+  }
+  function sync(){
+    const g=APP.screen==='game'?APP.game:null;
+    const locked=!!(g && g.status==='playing' && g.judgeLocked && !g.revealAll);
+    const changed=g!==game;
+    // Loading a saved locked game only restores the text and border.
+    const entered=locked && (changed ? !!g.courtDemo : !wasLocked);
+    if(started!==null && (changed || !locked))stop();
+    game=g; wasLocked=locked;
+    if(entered && !document.hidden){
+      started=performance.now();
+      reduced=window.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true;
+      SFX.gavel(started);
+    }
+    if(started!==null){
+      if(frame!==null)cancelAnimationFrame(frame);
+      views=Array.from(document.querySelectorAll('.court-emblem'),host=>{
+        host.innerHTML=gavelArt();
+        return {host,arm:host.querySelector('.gavel-arm'),rays:host.querySelector('.gavel-rays'),
+          wave:host.querySelector('.gavel-wave'),ellipse:host.querySelector('.gavel-wave ellipse')};
+      });
+      draw();
+    }
+    return entered;
+  }
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stop();});
+  window.addEventListener('pagehide',stop);
+  return {sync};
+})();
+
 let _bellTrackKey = null;
 let _bellTrackCount = 0;
-function syncClockRingAudio() {
+function syncClockRingAudio(delay) {
   const g = APP.screen === 'game' ? APP.game : null;
   if (!g) {
     _bellTrackKey = null;
@@ -951,7 +1094,7 @@ function syncClockRingAudio() {
   }
   if (count > _bellTrackCount) {
     _bellTrackCount = count;
-    SFX.bell(0.28);
+    SFX.bell(delay);
   } else if (count < _bellTrackCount) {
     _bellTrackCount = count;
   }
@@ -1018,6 +1161,7 @@ function toggleSound(inTools = false) {
     SFX.ability();
   } else {
     SFX.stopBell();
+    SFX.stopGavel();
   }
   if (inTools && APP.modal?.type === 'tools') refreshToolPanel();
   else render();
@@ -1194,7 +1338,7 @@ function onInvestigateSelected() {
   if (!g || g.selectedIdx === null) return;
   g.confirmArrestIdx = null;
   const res = investigateTile(g, g.selectedIdx);
-  if (res && res.ok) SFX.knock();
+  if (res && res.ok && !g.judgeLocked) SFX.knock();
   saveMeta();
   render();
 }
@@ -1975,7 +2119,7 @@ function renderNotices(g,run,pa){
     const target={location:'地點',surrounding:'周圍鄰居',abilityRole:'已調查的技能角色'}[pa.targetType]||'角色';
     return `<div class="banner banner-ability"><span>${esc(getTileVisual(g,g.board[pa.actorIdx]).name)} · 選擇${target} ${pa.targets.length}/${pa.needed}</span><button class="btn btn-sm" onclick="cancelPendingAbility()">取消</button></div>`;
   }
-  return g.judgeLocked?'<div class="banner banner-judge">法官封鎖調查，須先逮捕一人</div>':'';
+  return g.judgeLocked?`<div class="banner banner-judge" role="status">${roleArt('Judge')}<span>法官封鎖調查，須先逮捕一人</span></div>`:'';
 }
 function fmtRoleNameHtml(roleId) {
   const r = ROLES[roleId];
@@ -2081,6 +2225,11 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const status=truthMode?'':action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':'';
   const seal=!truthMode&&tile.dead?killShotArt():'';
   const chains=!truthMode&&tile.arrested&&!tile.dead?arrestChainsArt():'';
+  if(chains){
+    classes.push('in-custody');
+    if(!vis.isDoor && tile.note)classes.push('with-note');
+    if(!vis.isDoor && tile.pin)classes.push('with-pin');
+  }
   const truthMarks=truthMode?renderTruthMarks(tile):'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
@@ -2093,25 +2242,29 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const reviewLines=truthMode ? getTruthReviewLines(g, tile) : [];
   let face;
   if (vis.isDoor){
-    face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i>${chains}</span>
+    face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
       ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
   }else if(isLoc){
     const ringing=vis.cls.includes('ringing');
     face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${ringing?`<span class="ring-tag">響鐘中</span><span class="ring-sign" aria-hidden="true">${icon('bell')}</span>`:''}`;
+    // Use only the visible scene, so Cleanup Crew never gives away the real tile.
+    if(g.judgeLocked && g.status==='playing' && !g.revealAll &&
+       (vis.cls==='loc-crime' || vis.cls==='loc-blood')){
+      classes.push('court-locked');
+      face+='<span class="court-emblem" aria-hidden="true"></span>';
+    }
   }else{
     classes.push('file-card');
     if(truthMode){
-      if(!reviewLines.length) classes.push('silent');
       face=`<span class="t-addr">${addr}</span>
         <span class="file-person name-${Math.min(vis.name.length,5)}">
           <span class="file-symbol">${visualArt(vis)}</span><span class="file-name">${esc(vis.name)}</span>
         </span>
         ${reviewLines.length?`<span class="file-quote truth-review ${reviewLines.length>=2?'multi':''}">${reviewLines.map(l=>`<span class="rv-line">${l}</span>`).join('')}</span>`:''}`;
     }else{
-      if(!mini) classes.push('silent');
       face=`<span class="t-addr">${addr}</span>
         <span class="file-person name-${Math.min(vis.name.length,5)}">
-          <span class="file-symbol">${visualArt(vis)}${chains}</span><span class="file-name${lie}">${esc(vis.name)}</span>
+          <span class="file-symbol">${visualArt(vis)}</span><span class="file-name${lie}">${esc(vis.name)}</span>
         </span>
         ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${miniHtml}</span></span>`:''}`;
     }
@@ -2125,7 +2278,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const condition=(tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'')+(truthMode&&tile.tainted?' 被玷汙':'')+(truthMode&&tile.obscured?' 被遮蔽':'');
   const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
   return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
-    ${face}${seal}${truthMarks}${badge}
+    ${face}${seal}${chains}${truthMarks}${badge}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
@@ -2929,7 +3082,7 @@ function renderModal() {
           ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽</button>`:''}
           <button class="btn btn-sm ${APP.meta.soundEnabled?'btn-good':''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound()">${APP.meta.soundEnabled?'已開啟 ✓':'已關閉'}</button>
         </div></div>
-        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'敲門調查、長按逮捕手銬、發動技能與鐘樓響鐘（3 下）會播放音效，純本機合成、離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
+        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'敲門調查、長按逮捕手銬、發動技能、法槌（2 下）與鐘樓響鐘（3 下）會播放音效，純本機合成、離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
       </div>
       <div class="codex-item">
         <strong>基本操作與規則</strong>
@@ -3105,12 +3258,15 @@ window.addEventListener('orientationchange', () => {
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
   return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後可連敲兩下調查，或直接長按 2 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
-    <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button></div>`;
+    <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button>
+    <button class="btn btn-block judge-demo" onclick="startRosterDemo(true)">試看法官開庭</button></div>`;
 }
-function startRosterDemo(){
+function startRosterDemo(court=false){
   if(APP.screen!=='home')return;
   const ids=['Priest','Empath','Reporter','Partner','Clock Maker','Tailor','Drunkard','Conman','Scoundrel','Accountant'];
-  const roles=['Partner','Reporter','Accountant','Priest','Clock Maker','Scoundrel'];
+  if(court)ids.push('Judge');
+  const roles=court ? ['Partner','Tailor','Priest','Accountant','Judge','Scoundrel']
+    : ['Partner','Reporter','Accountant','Priest','Clock Maker','Scoundrel'];
   const board=[{idx:0,type:'location',locType:'Crime Scene',shownLocType:'Crime Scene'},
     ...roles.map((id,i)=>{
       const r=ROLES[id];
@@ -3122,8 +3278,15 @@ function startRosterDemo(){
         attemptedLocked:false,abilityUsed:false,announcements:[],meta:{},pin:null,markLie:i===0,note:''};
     }),{idx:7,type:'empty'},{idx:8,type:'location',locType:'Clock Tower',shownLocType:'Clock Tower'}];
   pushAnnouncement(board[1],'#6 是惡棍',0,[6],'#6 是惡棍',false);
-  const ratio={Innocent:4,Meddler:0,Underling:2,Traitor:0};
-  APP.run={leadId:'example',mode:'standard',tier:1,setId:'confirmation',setNameZh:'名單示範',
+  if(court){
+    Object.assign(board[2],{investigated:true,investigatedAt:2});
+    Object.assign(board[3],{investigated:true,investigatedAt:4,revealed:true,arrested:true});
+    pushAnnouncement(board[3],'我是牧師。',4,[],'我是牧師。',false);
+    Object.assign(board[5],{shownRole:'Reporter',pretends:true});
+  }
+  const ratio=court ? {Innocent:3,Meddler:0,Underling:2,Traitor:1}
+    : {Innocent:4,Meddler:0,Underling:2,Traitor:0};
+  APP.run={leadId:'example',mode:'standard',tier:1,setId:'confirmation',setNameZh:court?'法官開庭示範':'名單示範',
     primeSuspects:[],boardSize:3,casesTotal:1,caseIndex:1,rep:3,maxRep:6,quirks:[],
     chaosQuirks:[],publicUnrest:false,alwaysInPlay:[],alwaysSuspected:[],neverInPlay:[],
     stampsHistory:[],isQuickCase:true,isDemo:true};
@@ -3133,7 +3296,12 @@ function startRosterDemo(){
     judgeLocked:false,jinxObscureNext:false,maidTaintQueue:0,shotInTheDarkUsed:false,
     status:'playing',revealAll:false,lossReason:'',winSummary:null,log:[],pendingAbility:null,
     selectedIdx:1,confirmArrestIdx:null,barkeepDrunkardCreated:false,drawDataUrl:null,boardPins:[]};
-  addLog(APP.game,'名單示範開始。輕點輪換標記，長按查看角色資料。','system');
+  if(court){
+    Object.assign(APP.game,{courtDemo:true,judgeLocked:true,time:11,clockSchedule:[4,9,17,22],rungHours:[4,9],lastRingHour:9});
+    addLog(APP.game,'法官開庭示範。#2 裁縫暫無口供，#3 牧師已被逮捕。再逮捕一人即可解除封鎖。','system');
+  }else{
+    addLog(APP.game,'名單示範開始。輕點輪換標記，長按查看角色資料。','system');
+  }
   addLog(APP.game,'#1 搭檔：#6 是惡棍','info');
   APP.postStamps=null;
   APP.toolMode='interact';
@@ -3154,7 +3322,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='4f79b1c62e8a';
+const offlineBuild='371c64de98fd';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

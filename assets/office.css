@@ -1462,15 +1462,6 @@ input.codex-search,select.codex-search{font-size:16px}
 .tile.location .ring-sign .ic{width:76%;height:76%}
 .insp-glyph:has(.place-view){width:46px;height:46px}
 .insp-glyph .place-view{border-radius:7px}
-.file-card.silent .file-person{inset:17% 2% 4%;flex-direction:column;gap:7%}
-.file-card.silent .file-symbol{width:42%;max-width:74px}
-.file-card.silent .file-symbol .art{font-size:26cqw}
-.file-card.silent .file-name{font-size:clamp(9px,16cqw,22px)}
-.file-card.silent .name-5 .file-name{font-size:clamp(8px,15cqw,20px)}
-@container (max-width:65px){
- .file-card.silent .file-person{inset:24% 2% 5%;gap:5%}
- .file-card.silent .file-symbol{width:38%}
-}
 .dead-info{font-size:12px;color:var(--ink-dim);margin-top:6px}
 .roster-chips{padding:4px 0}
 @media(orientation:landscape) and (min-height:360px) and (max-height:505px){
@@ -1519,7 +1510,6 @@ input.codex-search,select.codex-search{font-size:16px}
 .file-card.obscured .t-addr{color:#cfe0e8}
 .file-card.obscured .file-symbol{border:1px solid #63798666;box-shadow:0 1px 3px #050b1080}
 .file-card.obscured .file-name{font-family:var(--font-mono);letter-spacing:.02em;font-size:clamp(8.5px,13cqw,19px);color:#eef4f7}
-.file-card.obscured.silent .file-name{font-size:clamp(9px,14.5cqw,20px)}
 @container(max-width:72px){
  .file-card.obscured .file-name{font-size:clamp(7.5px,12.5cqw,10px);letter-spacing:0}
 }
@@ -1574,16 +1564,71 @@ input.codex-search,select.codex-search{font-size:16px}
  .tile.location .ring-sign{width:35%;border-width:1.5px}
 }
 
-/* Arrested crossed chains (portrait-scoped) & assassinated gunshot splatter overlays */
+/* Arrest header & assassinated gunshot splatter overlays */
 .file-symbol{position:relative}
 .file-name{position:relative;z-index:2}
 .tile-seal{position:absolute;inset:0;z-index:4;pointer-events:none;display:block}
 .tile-seal>svg{width:100%;height:100%;display:block;overflow:visible}
-.seal-chains{filter:drop-shadow(0 1.5px 2.5px #00000099)}
-.file-symbol .seal-chains{inset:-14% -8%;z-index:2;transform:rotate(3deg)}
-.file-card.silent .file-symbol .seal-chains{inset:-18% -30%;transform:rotate(3deg)}
-.door-face .seal-chains{inset:2% 0 22%}
-.tile.arrested .file-symbol .art{filter:brightness(.86)}
+/* Align every role in the same row whether or not there is testimony.
+   The top 18% stays separate from both the profile and the text. */
+.tile.in-custody::after{
+  content:"";position:absolute;inset:0 0 auto;height:18%;pointer-events:none;z-index:2;
+  background:linear-gradient(175deg,#334555,#152431 55%,#0b151f);
+  box-shadow:inset 0 -1px #bf8a48;
+}
+.tile.in-custody .t-addr{
+  z-index:5;top:9%;left:4%;line-height:1;transform:translateY(-50%);
+  color:#ffdf9a;font-size:min(14.3cqw,clamp(7px,12.5cqw,18px));letter-spacing:-.025em;
+}
+.tile.in-custody .seal-chains{
+  inset:0 0 auto 31%;height:18%;overflow:hidden;
+}
+.tile.in-custody .seal-chains>svg{overflow:hidden}
+.tile.in-custody .note-flag,.tile.in-custody .t-pin{
+  top:9%;transform:translateY(-50%);left:31%;right:auto;bottom:auto;
+  z-index:5;width:10%;height:auto;aspect-ratio:1;padding:0;
+}
+.tile.in-custody .note-flag{color:#fff0ca;background:transparent}
+.tile.in-custody .note-flag .ic{width:100%;height:100%}
+.tile.in-custody .t-pin{border-color:#cddce7b0}
+.tile.in-custody.with-note .seal-chains,.tile.in-custody.with-pin .seal-chains{left:44%}
+.tile.in-custody.with-note.with-pin .note-flag{left:43%}
+.tile.in-custody.with-note.with-pin .seal-chains{left:56%}
+/* A covered identity keeps the number on the door plate. */
+.tile.door.in-custody .seal-chains{left:15%;right:15%}
+.tile.door.in-custody .t-pin{left:3%}
+.tile.door.in-custody .note-flag{left:auto;right:3%}
+
+@media(prefers-reduced-motion:no-preference){
+  .tile.just-arrested .brass-lock{
+    transform-box:fill-box;transform-origin:50% 50%;
+    animation:lock-click .23s .19s cubic-bezier(.15,.9,.25,1.08) both;
+  }
+  @keyframes lock-click{
+    0%{opacity:0;transform:translateY(-36%) scale(.76)}
+    62%{opacity:1;transform:translateY(4%) scale(1.05)}
+    100%{opacity:1;transform:none}
+  }
+}
+
+/* Court in session. The moving emblem stays above the location caption. */
+.banner.banner-judge{
+  justify-content:flex-start;gap:5px;padding:7px 8px;
+  color:#ffe4ad;background:linear-gradient(105deg,#3a2648,#251e33);
+  border-color:#b38acd;box-shadow:inset 3px 0 #ffd081;
+}
+.banner-judge>.art{width:18px;height:18px}
+.tile.location.court-locked:not(.selected):not(.highlighted):not(.target-valid):not(.target-picked){border-color:#d7a2ff}
+.tile.location.court-locked .t-name{color:#ffe4ad;z-index:3}
+.court-emblem{
+  position:absolute;inset:0;display:block;pointer-events:none;z-index:2;opacity:0;
+  background:radial-gradient(ellipse at 48% 38%,#563560fb 0%,#2a1839f7 46%,#1c1028bd 74%,#140e2200 100%);
+}
+.court-emblem>svg{
+  display:block;width:100%;height:77%;
+  filter:drop-shadow(0 2px 2px #12091dcc);
+}
+.demo-action .judge-demo{margin-top:8px;color:#ffe4ad;background:#332440;border-color:#a779bf}
 .seal-shot{z-index:5}
 .tile.dead .door-label{z-index:6}
 @media(prefers-reduced-motion:no-preference){
@@ -1595,8 +1640,8 @@ input.codex-search,select.codex-search{font-size:16px}
  .tile.just-killed .shot-blood{transform-box:view-box;transform-origin:42% 42%;animation:blood-burst .22s .03s cubic-bezier(.1,.9,.25,1.05) both}
  .tile.just-killed .shot-drip{transform-box:view-box;transform-origin:42% 52%;animation:blood-drip .42s .12s cubic-bezier(.2,.8,.3,1) both}
  @keyframes arrest-thud{0%{transform:scale(1)}38%{transform:scale(.94)}72%{transform:scale(1.025)}100%{transform:scale(1)}}
- @keyframes chain-slam-a{0%{opacity:0;transform:scale(1.42) translateY(-6%)}72%{opacity:1;transform:scale(.95)}100%{opacity:1;transform:scale(1)}}
- @keyframes chain-slam-b{0%{opacity:0;transform:scale(1.46) translateY(-8%)}72%{opacity:1;transform:scale(.94)}100%{opacity:1;transform:scale(1)}}
+ @keyframes chain-slam-a{0%{opacity:0;transform:translateX(-45%)}75%{opacity:1}100%{transform:translateX(0)}}
+ @keyframes chain-slam-b{0%{opacity:0;transform:translateX(45%)}75%{opacity:1}100%{transform:translateX(0)}}
  @keyframes shot-recoil{0%{transform:scale(1)}22%{transform:scale(.94) rotate(-2deg)}52%{transform:scale(1.02) rotate(1.2deg)}100%{transform:none}}
  @keyframes shot-punch{0%{opacity:0;transform:scale(.15)}65%{opacity:1;transform:scale(1.14)}100%{opacity:1;transform:scale(1)}}
  @keyframes blood-burst{0%{opacity:0;transform:scale(.22)}68%{opacity:1;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
@@ -1614,7 +1659,6 @@ input.codex-search,select.codex-search{font-size:16px}
 .truth-marks:has(> :nth-child(3)) .truth-mark.mark-taint{width:clamp(13px,20.5cqw,28px)}
 .truth-mark>svg{width:100%;height:100%;display:block;overflow:visible}
 .tile.truth-card .file-person{inset:20% 3% 47%}
-.tile.truth-card.silent .file-person{inset:19% 2% 5%}
 .file-quote.truth-review{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;top:54%;padding:2% 3%;text-align:center;color:#3c352d;font-size:clamp(7.5px,9.6cqw,13.5px);line-height:1.22;font-weight:700}
 .file-quote.truth-review.multi{top:51%;font-size:clamp(7px,8.8cqw,12.5px);line-height:1.18}
 .file-quote.truth-review .rv-line{display:block;max-width:100%;overflow-wrap:anywhere}
