@@ -1971,25 +1971,67 @@ function fmtRoleNameHtml(roleId) {
   if (!r) return esc(roleId);
   return `<b class="rv-cls-${r.cls}">${esc(r.zh)}</b>`;
 }
-function getTruthReviewLines(tile) {
+function getTruthReviewLines(g, tile) {
   const lines = [];
   const m = tile.meta || {};
-  if (m.killedAddrs?.length) lines.push(`我擊殺了 ${m.killedAddrs.map(a => '#' + a).join('、')}。`);
-  if (m.barkeepTargetAddr) lines.push(`我把 #${m.barkeepTargetAddr} 變成了${fmtRoleNameHtml('Drunkard')}。`);
-  if (m.turnedAddrs?.length) lines.push(`我策反了 ${m.turnedAddrs.map(a => '#' + a).join('、')}。`);
-  if (m.recruitedAddrs?.length) lines.push(`我招募了 ${m.recruitedAddrs.map(a => '#' + a).join('、')}。`);
-  const taintedTargets = uniq([...(m.taintedAddrs || []), ...(m.bhTargetAddr ? [m.bhTargetAddr] : [])]);
+  const myZh = getRoleZh(tile.realRole);
+  const roles = (g?.board || []).filter(o => o.type === 'role');
+  const sortAddrs = arr => uniq(arr.filter(n => n != null)).sort((a, b) => a - b);
+
+  const killedTargets = sortAddrs([
+    ...(m.killedAddrs || []),
+    ...roles.filter(o => o.dead && o.meta?.killedBy === myZh).map(o => o.addr),
+  ]);
+  if (killedTargets.length) lines.push(`我擊殺了 ${killedTargets.map(a => '#' + a).join('、')}。`);
+
+  const barkeepTarget = m.barkeepTargetAddr
+    || (tile.realRole === 'Barkeep' ? roles.find(o => o.meta?.barkeepCreated)?.addr : null);
+  if (barkeepTarget) lines.push(`我把 #${barkeepTarget} 變成了${fmtRoleNameHtml('Drunkard')}。`);
+
+  const turnedTargets = sortAddrs([
+    ...(m.turnedAddrs || []),
+    ...(tile.realRole === 'Kingpin' ? roles.filter(o => o.meta?.turnedEvilBy === myZh).map(o => o.addr) : []),
+  ]);
+  if (turnedTargets.length) lines.push(`我策反了 ${turnedTargets.map(a => '#' + a).join('、')}。`);
+
+  const recruitedTargets = sortAddrs([
+    ...(m.recruitedAddrs || []),
+    ...(tile.realRole === 'Recruiter' ? roles.filter(o => o.meta?.turnedEvilBy === myZh).map(o => o.addr) : []),
+  ]);
+  if (recruitedTargets.length) lines.push(`我招募了 ${recruitedTargets.map(a => '#' + a).join('、')}。`);
+
+  const summaryTaints = [];
+  if (m.actionSummary) {
+    const sm = m.actionSummary.match(/(?:污染了?|玷汙了?)\s*#(\d+)/);
+    if (sm) summaryTaints.push(Number(sm[1]));
+  }
+  const taintedTargets = sortAddrs([
+    ...(m.taintedAddrs || []),
+    ...(m.bhTargetAddr ? [m.bhTargetAddr] : []),
+    ...roles.filter(o => o.tainted && o.meta?.taintedBy === myZh).map(o => o.addr),
+    ...summaryTaints,
+  ]);
   if (taintedTargets.length) lines.push(`我玷汙了 ${taintedTargets.map(a => '#' + a).join('、')}。`);
-  const obscuredTargets = uniq([...(m.obscuredAddr ? [m.obscuredAddr] : []), ...(m.obscuredAddrs || [])]);
+
+  const obscuredTargets = sortAddrs([
+    ...(m.obscuredAddr ? [m.obscuredAddr] : []),
+    ...(m.obscuredAddrs || []),
+  ]);
   if (obscuredTargets.length) lines.push(`我遮蔽了 ${obscuredTargets.map(a => '#' + a).join('、')}。`);
+
   if (m.lockedAddr) lines.push(`我鎖住了 #${m.lockedAddr}。`);
   if (m.wannabeTargetAddr) lines.push(`我揭露了 #${m.wannabeTargetAddr}。`);
-  if (m.convertedAddrs?.length) lines.push(`我轉化了 ${m.convertedAddrs.map(a => '#' + a).join('、')}。`);
+
+  const convertedTargets = sortAddrs([
+    ...(m.convertedAddrs || []),
+    ...roles.filter(o => o.meta?.convertedBy?.includes(`(#${tile.addr})`)).map(o => o.addr),
+  ]);
+  if (convertedTargets.length) lines.push(`我轉化了 ${convertedTargets.map(a => '#' + a).join('、')}。`);
 
   if (m.abilityDisguise?.roleId) {
     const tgt = m.abilityDisguise.targetAddr ? `（#${m.abilityDisguise.targetAddr}）` : '';
     lines.push(`我偽裝成了${fmtRoleNameHtml(m.abilityDisguise.roleId)}${tgt}。`);
-  } else if (tile.pretends && tile.shownRole && tile.shownRole !== tile.realRole) {
+  } else if (tile.shownRole && tile.shownRole !== tile.realRole) {
     lines.push(`我偽裝成了${fmtRoleNameHtml(tile.shownRole)}。`);
   } else if (m.plantDisguise && m.plantDisguise !== tile.realRole) {
     lines.push(`我偽裝成了${fmtRoleNameHtml(m.plantDisguise)}。`);
@@ -2037,7 +2079,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const rawMini=!truthMode && statement && !tile.dead ? statement.text.trim() : '';
   const mini=rawMini ? (obscured?obscureText(rawMini):rawMini) : '';
   const miniHtml=rawMini ? (obscured?renderObscuredSpeech(rawMini):esc(rawMini)) : '';
-  const reviewLines=truthMode ? getTruthReviewLines(tile) : [];
+  const reviewLines=truthMode ? getTruthReviewLines(g, tile) : [];
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i>${chains}</span>
@@ -3101,7 +3143,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='c7d31e5a98b4';
+const offlineBuild='8a52c4e17f9d';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
