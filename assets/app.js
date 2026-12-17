@@ -257,6 +257,7 @@ function closeModal(all=false){
 function render(){
   cardGesture.cancel();
   syncClockRingAudio();
+  syncTileEffects();
   const root=document.getElementById('app');
   if(penaltyTimer && (APP.screen!=='game' || APP.game!==APP._lastRenderedGame)) clearMisArrest();
   const same=APP._lastRenderedScreen===APP.screen && APP._lastRenderedGame===APP.game;
@@ -814,6 +815,59 @@ function syncClockRingAudio() {
     SFX.bell(0.28);
   } else if (count < _bellTrackCount) {
     _bellTrackCount = count;
+  }
+}
+
+let _fxTrackKey = null;
+let _fxPrevArrested = new Set();
+let _fxPrevDead = new Set();
+let _justArrested = new Set();
+let _justKilled = new Set();
+let _fxClearTimer = null;
+function syncTileEffects() {
+  const g = APP.screen === 'game' ? APP.game : null;
+  if (!g) {
+    _fxTrackKey = null;
+    _fxPrevArrested = new Set();
+    _fxPrevDead = new Set();
+    _justArrested = new Set();
+    _justKilled = new Set();
+    return;
+  }
+  const key = getCaseKey(g);
+  const curArrested = new Set();
+  const curDead = new Set();
+  for (const t of g.board) {
+    if (t.type !== 'role') continue;
+    if (t.arrested) curArrested.add(t.idx);
+    if (t.dead) curDead.add(t.idx);
+  }
+  if (_fxTrackKey !== key) {
+    _fxTrackKey = key;
+    _fxPrevArrested = curArrested;
+    _fxPrevDead = curDead;
+    _justArrested = new Set();
+    _justKilled = new Set();
+    return;
+  }
+  const newArrested = [...curArrested].filter(i => !_fxPrevArrested.has(i));
+  const newDead = [...curDead].filter(i => !_fxPrevDead.has(i));
+  _fxPrevArrested = curArrested;
+  _fxPrevDead = curDead;
+  if (newArrested.length || newDead.length) {
+    _justArrested = new Set(newArrested);
+    _justKilled = new Set(newDead);
+    clearTimeout(_fxClearTimer);
+    _fxClearTimer = setTimeout(() => {
+      _justArrested.clear();
+      _justKilled.clear();
+      document.querySelectorAll('.just-arrested,.just-killed').forEach(el => {
+        el.classList.remove('just-arrested', 'just-killed');
+      });
+    }, 750);
+  } else {
+    _justArrested.clear();
+    _justKilled.clear();
   }
 }
 
@@ -1781,13 +1835,14 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   if(highlights.includes(tile.idx)) classes.push('highlighted');
   if(pa&&isValidAbilityTarget(g,actor,tile,cfg)) classes.push('target-valid');
   if(picked) classes.push('target-picked');
-  if(tile.dead) classes.push('dead');
-  if(tile.arrested) classes.push('arrested');
+  if(tile.dead){ classes.push('dead'); if(_justKilled.has(tile.idx)) classes.push('just-killed'); }
+  if(tile.arrested){ classes.push('arrested'); if(_justArrested.has(tile.idx)) classes.push('just-arrested'); }
   if(vis.flipped) classes.push(vis.flipDir==='evil'?'flip-evil':'flip-good');
   const addr=isLoc?'':`#${tile.addr}`;
   const action=!tile.dead&&tile.investigated&&isAbilityRoleId(tile.shownRole)&&!tile.abilityUsed&&!g.revealAll;
   const canCardAbility=g.status==='playing'&&!g.pendingAbility&&APP.toolMode==='interact'&&!tile.arrested&&action;
-  const status=tile.dead?'skull':tile.arrested?'chain':action?'bolt':tile.attemptedLocked&&vis.isDoor?'lock':g.revealAll&&tile.tainted?'alert':g.revealAll&&tile.transformedFrom?'shuffle':'';
+  const status=action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':g.revealAll&&tile.tainted?'alert':g.revealAll&&tile.transformedFrom?'shuffle':'';
+  const seal=tile.dead?killShotArt():tile.arrested?arrestChainsArt():'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
@@ -1821,7 +1876,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const condition=tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'';
   const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
   return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
-    ${face}${badge}
+    ${face}${seal}${badge}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
@@ -2834,7 +2889,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='f5b8e3a19c40';
+const offlineBuild='a8e14c72f903';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

@@ -70,3 +70,52 @@ function visualArt(vis){
   }
   return icon(type || 'door');
 }
+
+// Heavy ink-outlined crossed steel chains overlay for arrested roles
+const CHAIN_STRAND = (() => {
+  const link = x => `<g transform="translate(${x} 0)">`
+    + `<path fill-rule="evenodd" fill="#8b959c" stroke="#080b0e" stroke-width="2.6" stroke-linejoin="round" d="M-12.5-3.2A3.8 3.8 0 0 1-8.7-7H8.7A3.8 3.8 0 0 1 12.5-3.2V3.2A3.8 3.8 0 0 1 8.7 7H-8.7A3.8 3.8 0 0 1-12.5 3.2ZM-6.6-2.4H6.6A1.3 1.3 0 0 1 7.9-1.1V1.1A1.3 1.3 0 0 1 6.6 2.4H-6.6A1.3 1.3 0 0 1-7.9 1.1V-1.1A1.3 1.3 0 0 1-6.6-2.4Z"/>`
+    + `<path fill="none" stroke="#c7d0d6" stroke-width="1.6" stroke-linecap="round" d="M-9-4.7H9"/>`
+    + `<path fill="none" stroke="#535c63" stroke-width="1.4" stroke-linecap="round" d="M-8.5 4.8H8.5"/>`
+    + `</g>`;
+  const bridge = x => `<g transform="translate(${x} 0)">`
+    + `<rect x="-8.6" y="-3.2" width="17.2" height="6.4" rx="3" fill="#6b757c" stroke="#080b0e" stroke-width="2.4"/>`
+    + `<path d="M-5.5-1.1H5.5" stroke="#c3ccd2" stroke-width="1.5" stroke-linecap="round"/>`
+    + `</g>`;
+  return link(-42) + link(-14) + link(14) + link(42) + bridge(-28) + bridge(0) + bridge(28);
+})();
+
+function arrestChainsArt() {
+  return `<span class="tile-seal seal-chains" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">`
+    + `<g class="chain-strand chain-a"><g transform="translate(50 45) rotate(-31)">${CHAIN_STRAND}</g></g>`
+    + `<g class="chain-strand chain-b"><g transform="translate(50 45) rotate(31)">${CHAIN_STRAND}</g></g>`
+    + `</svg></span>`;
+}
+
+// Noir graphic-novel gunshot hole, torn paper burst & crimson blood splatter for killed roles
+function killShotArt() {
+  return `<span class="tile-seal seal-shot" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">`
+    + `<g class="shot-blood">`
+    + `<path fill="#d82c34" fill-opacity=".9" d="M44 37 54 1 63 5 51 39Z"/>`
+    + `<path fill="#e3484c" fill-opacity=".82" d="M48 36 65 24 72 29 85 20 89 27 72 41 75 56 52 57 44 47Z"/>`
+    + `<path fill="#d62830" fill-opacity=".92" d="M13 28 35 27 42 18 50 32 42 45 23 42Z"/>`
+    + `<path fill="#dc3138" fill-opacity=".9" d="M34 44-2 57 2 67 37 52Z"/>`
+    + `<path fill="#e54d50" fill-opacity=".78" d="M35 51 17 69 24 74 40 55Z"/>`
+    + `<path fill="#df3d42" fill-opacity=".8" d="M47 52 60 66 52 70 43 57Z"/>`
+    + `<path fill="#e14348" fill-opacity=".84" d="M18 11 25 10 27 16 21 18 16 14Z"/>`
+    + `<path fill="#dc3238" fill-opacity=".85" d="M4 27 10 28 6 31Z"/>`
+    + `<path fill="#e44b4f" fill-opacity=".76" d="M76 47 83 45 84 52 79 54Z"/>`
+    + `<path fill="#e44b4f" fill-opacity=".68" d="M46 77 52 76 53 83 48 84Z"/>`
+    + `</g>`
+    + `<g class="shot-drip">`
+    + `<path fill="#d4272f" fill-opacity=".94" d="M39.5 52 45.5 52 47 101 38 101Z"/>`
+    + `<path fill="#b31b22" fill-opacity=".55" d="M44 53 45.5 53 47 101 44.5 101Z"/>`
+    + `</g>`
+    + `<g class="shot-hole">`
+    + `<path fill="#6d161a" fill-opacity=".35" transform="translate(1.5 1.8)" d="M42 22 46 31 55 24 52 35 61 36 53 42 60 49 50 49 54 58 45 53 42 64 38 53 29 59 32 49 23 48 31 42 22 36 32 35 28 26 37 31Z"/>`
+    + `<path fill="#c2c8cc" stroke="#181c20" stroke-width=".6" stroke-linejoin="round" d="M42 22 46 31 55 24 52 35 61 36 53 42 60 49 50 49 54 58 45 53 42 64 38 53 29 59 32 49 23 48 31 42 22 36 32 35 28 26 37 31Z"/>`
+    + `<path fill="#d9dfe3" d="M42 28 45 34 51 30 49 37 55 38 49 42 54 47 47 47 49 53 44 49 42 56 39 49 33 53 35 46 29 45 34 42 29 38 35 37 33 31 39 34Z"/>`
+    + `<path fill="#080a0c" d="M35 39 39 35 45 36 48 34 47 39 49 44 45 48 39 49 35 46 34 42Z"/>`
+    + `</g>`
+    + `</svg></span>`;
+}
