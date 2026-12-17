@@ -71,24 +71,24 @@ function visualArt(vis){
   return icon(type || 'door');
 }
 
-// Heavy ink-outlined crossed steel chains overlay for arrested roles
+// Heavy ink-outlined crossed steel chains overlay (anchored over portrait artwork)
 const CHAIN_STRAND = (() => {
   const link = x => `<g transform="translate(${x} 0)">`
-    + `<path fill-rule="evenodd" fill="#8b959c" stroke="#080b0e" stroke-width="2.6" stroke-linejoin="round" d="M-12.5-3.2A3.8 3.8 0 0 1-8.7-7H8.7A3.8 3.8 0 0 1 12.5-3.2V3.2A3.8 3.8 0 0 1 8.7 7H-8.7A3.8 3.8 0 0 1-12.5 3.2ZM-6.6-2.4H6.6A1.3 1.3 0 0 1 7.9-1.1V1.1A1.3 1.3 0 0 1 6.6 2.4H-6.6A1.3 1.3 0 0 1-7.9 1.1V-1.1A1.3 1.3 0 0 1-6.6-2.4Z"/>`
-    + `<path fill="none" stroke="#c7d0d6" stroke-width="1.6" stroke-linecap="round" d="M-9-4.7H9"/>`
-    + `<path fill="none" stroke="#535c63" stroke-width="1.4" stroke-linecap="round" d="M-8.5 4.8H8.5"/>`
+    + `<path fill-rule="evenodd" fill="#8d979f" stroke="#080b0e" stroke-width="3.2" stroke-linejoin="round" d="M-16-4.2A4.8 4.8 0 0 1-11.2-9H11.2A4.8 4.8 0 0 1 16-4.2V4.2A4.8 4.8 0 0 1 11.2 9H-11.2A4.8 4.8 0 0 1-16 4.2ZM-8.4-3.1H8.4A1.6 1.6 0 0 1 10-1.5V1.5A1.6 1.6 0 0 1 8.4 3.1H-8.4A1.6 1.6 0 0 1-10 1.5V-1.5A1.6 1.6 0 0 1-8.4-3.1Z"/>`
+    + `<path fill="none" stroke="#cdd6dc" stroke-width="2" stroke-linecap="round" d="M-11.5-6H11.5"/>`
+    + `<path fill="none" stroke="#505a61" stroke-width="1.8" stroke-linecap="round" d="M-11 6.2H11"/>`
     + `</g>`;
   const bridge = x => `<g transform="translate(${x} 0)">`
-    + `<rect x="-8.6" y="-3.2" width="17.2" height="6.4" rx="3" fill="#6b757c" stroke="#080b0e" stroke-width="2.4"/>`
-    + `<path d="M-5.5-1.1H5.5" stroke="#c3ccd2" stroke-width="1.5" stroke-linecap="round"/>`
+    + `<rect x="-10.8" y="-4.1" width="21.6" height="8.2" rx="3.8" fill="#6b757d" stroke="#080b0e" stroke-width="3"/>`
+    + `<path d="M-6.8-1.4H6.8" stroke="#c8d1d7" stroke-width="1.9" stroke-linecap="round"/>`
     + `</g>`;
-  return link(-42) + link(-14) + link(14) + link(42) + bridge(-28) + bridge(0) + bridge(28);
+  return link(-38) + link(0) + link(38) + bridge(-19) + bridge(19);
 })();
 
 function arrestChainsArt() {
   return `<span class="tile-seal seal-chains" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">`
-    + `<g class="chain-strand chain-a"><g transform="translate(50 45) rotate(-31)">${CHAIN_STRAND}</g></g>`
-    + `<g class="chain-strand chain-b"><g transform="translate(50 45) rotate(31)">${CHAIN_STRAND}</g></g>`
+    + `<g class="chain-strand chain-a"><g transform="translate(50 50) rotate(-36)">${CHAIN_STRAND}</g></g>`
+    + `<g class="chain-strand chain-b"><g transform="translate(50 50) rotate(36)">${CHAIN_STRAND}</g></g>`
     + `</svg></span>`;
 }
 

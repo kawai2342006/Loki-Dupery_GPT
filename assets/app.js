@@ -1842,7 +1842,8 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const action=!tile.dead&&tile.investigated&&isAbilityRoleId(tile.shownRole)&&!tile.abilityUsed&&!g.revealAll;
   const canCardAbility=g.status==='playing'&&!g.pendingAbility&&APP.toolMode==='interact'&&!tile.arrested&&action;
   const status=action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':g.revealAll&&tile.tainted?'alert':g.revealAll&&tile.transformedFrom?'shuffle':'';
-  const seal=tile.dead?killShotArt():tile.arrested?arrestChainsArt():'';
+  const seal=tile.dead?killShotArt():'';
+  const chains=tile.arrested&&!tile.dead?arrestChainsArt():'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
@@ -1853,7 +1854,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const miniHtml=rawMini ? (obscured?renderObscuredSpeech(rawMini):esc(rawMini)) : '';
   let face;
   if (vis.isDoor){
-    face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
+    face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i>${chains}</span>
       ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
   }else if(isLoc){
     const ringing=vis.cls.includes('ringing');
@@ -1863,7 +1864,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
     if(!mini) classes.push('silent');
     face=`<span class="t-addr">${addr}</span>
       <span class="file-person name-${Math.min(vis.name.length,5)}">
-        <span class="file-symbol">${visualArt(vis)}</span><span class="file-name${lie}">${esc(vis.name)}</span>
+        <span class="file-symbol">${visualArt(vis)}${chains}</span><span class="file-name${lie}">${esc(vis.name)}</span>
       </span>
       ${mini?`<span class="file-quote ${mini.length<=7?'brief':''}"><span>${miniHtml}</span></span>`:''}`;
   }
@@ -2889,7 +2890,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='a8e14c72f903';
+const offlineBuild='e3c72b94d615';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
