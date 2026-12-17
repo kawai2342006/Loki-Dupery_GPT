@@ -1026,7 +1026,7 @@ function toggleSound(inTools = false) {
 // ============================================================
 // Only a fresh pointerdown on an already selected role can start a gesture.
 const cardGesture=(()=>{
-  const GAP=360, HOLD=2000;
+  const GAP=360, HOLD=2000, HOLD_ARM=280;
   let press=null, first=null, consumed=false;
   const find=e=>e.target.closest?.('[data-card-index]');
   function eligible(button){
@@ -1036,7 +1036,7 @@ const cardGesture=(()=>{
        g.selectedIdx!==Number(button.dataset.cardIndex) || document.hidden) return null;
     const t=g.board[g.selectedIdx];
     if(t?.type!=='role'||t.dead||t.arrested) return null;
-    return t.investigated?'arrest':g.judgeLocked?null:'knock';
+    return t.investigated||g.judgeLocked?'arrest':'both';
   }
   function clearFirst(){
     if(!first)return;
@@ -1049,7 +1049,9 @@ const cardGesture=(()=>{
     clearTimeout(press.timer);
     clearTimeout(press.tick);
     clearTimeout(press.show);
+    clearTimeout(press.arm);
     press.button.classList.remove('holding-arrest');
+    press.button.style.removeProperty('--hold-ms');
     press.hint?.remove();
     press=null;
   }
@@ -1079,18 +1081,27 @@ const cardGesture=(()=>{
     const button=find(e),mode=eligible(button);
     if(!mode || e.button!==0){clearFirst();return;}
     const now=performance.now();
-    const second=mode==='knock' && first?.button===button && first.kind===e.pointerType && now-first.time<=GAP;
+    const second=mode==='both' && first?.button===button && first.kind===e.pointerType && now-first.time<=GAP;
     clearFirst();
     const p=press={button,mode,second,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
       game:APP.game,tile:APP.game.board[APP.game.selectedIdx]};
-    if(mode!=='arrest')return;
     const hint=p.hint=document.createElement('div');
     hint.className='arrest-countdown';
     hint.setAttribute('role','status');
     const update=seconds=>{hint.textContent=`逮捕 #${p.tile.addr} · ${seconds} 秒　放手取消`;};
     update(2);
-    p.show=setTimeout(()=>{if(press===p)document.body.appendChild(hint);},160);
-    button.classList.add('holding-arrest');
+    if(mode==='arrest'){
+      button.style.setProperty('--hold-ms',`${HOLD}ms`);
+      button.classList.add('holding-arrest');
+      p.show=setTimeout(()=>{if(press===p)document.body.appendChild(hint);},160);
+    }else{
+      p.arm=setTimeout(()=>{
+        if(press!==p)return;
+        button.style.setProperty('--hold-ms',`${HOLD-HOLD_ARM}ms`);
+        button.classList.add('holding-arrest');
+        document.body.appendChild(hint);
+      },HOLD_ARM);
+    }
     p.tick=setTimeout(()=>{if(press===p)update(1);},1000);
     p.timer=setTimeout(()=>{if(press===p)finish(p);},HOLD);
   }
@@ -1099,10 +1110,10 @@ const cardGesture=(()=>{
     if(!p || e.pointerId!==p.id)return;
     if(!valid(p)||!inside(p,e))return cancel();
     const now=performance.now(),duration=now-p.start;
-    if(p.mode==='arrest' && duration>=HOLD)return finish(p);
+    if(duration>=HOLD)return finish(p);
     consumed=true;
     stop();
-    if(p.mode!=='knock'||duration>300){
+    if(p.mode!=='both'||duration>=HOLD_ARM){
       if(p.game.confirmArrestIdx!=null)onTileClick(p.tile.idx);
       return;
     }
@@ -2254,7 +2265,7 @@ function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
       <div class="guide-top">${icon('search')}<b>選擇門牌</b></div>
-      <p>找出所有邪惡角色。選中門牌後連敲兩下調查；點卡片右上角閃電發動技能；選中已調查角色後長按 2 秒逮捕。</p>
+      <p>找出所有邪惡角色。選中門牌後連敲兩下調查；選中任一角色卡（含未調查）長按 2 秒即可逮捕；點卡片右上角閃電發動技能。</p>
       <div class="guide-row">${icon('search')}調查 <b>+2h</b></div>
       <div class="guide-row">${icon('chain')}逮捕 <b>+1h</b></div>
       <small>誤捕通常會扣 2 點聲望。</small>
@@ -2927,7 +2938,7 @@ function renderModal() {
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
           • <b>調查（+2h）：</b>先選中門牌，再快速連敲兩下調查。亦可按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。<br>
-          • <b>逮捕（+1h）：</b>選中已調查的角色後，長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
+          • <b>逮捕（+1h）：</b>選中角色卡後（未調查或已調查皆可），長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
           • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
@@ -3093,7 +3104,7 @@ window.addEventListener('orientationchange', () => {
 // A repeatable practice case for testing touch controls and offline use.
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
-  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後再敲兩下調查；點卡片右上角閃電發動技能；長按已選中的角色卡 2 秒逮捕；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後可連敲兩下調查，或直接長按 2 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
     <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button></div>`;
 }
 function startRosterDemo(){
@@ -3143,7 +3154,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='8a52c4e17f9d';
+const offlineBuild='4f79b1c62e8a';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
