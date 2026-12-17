@@ -17,6 +17,7 @@ const DEFAULT_META = {
   activeCase: null,
   activeStamps: null,
   emojiOnly: false,
+  rosterLayout: 'compact',
 };
 
 const TOOL_COLORS = [
@@ -134,7 +135,10 @@ function setToolMode(mode) {
   if(APP.game) APP.game.confirmArrestIdx=null;
   APP.toolMode = mode;
   if (mode !== 'interact') APP.hideAnnotations = false;
-  render();
+  if(APP.modal?.type==='tools'){
+    if(mode==='interact') closeModal();
+    else refreshToolPanel();
+  }else render();
 }
 
 let APP = {
@@ -151,11 +155,6 @@ let APP = {
   codexCls: 'ALL',
   codexTier: 0, // 0 = all
   codexSearch: '',
-  speechSearch: '',
-  speechFilterModified: false,
-  speechRoleFilter: null,
-  speechIoMode: null, // null | 'export' | 'import'
-  speechIoMsg: '',
   quickCfg: { tier: 1, mode: 'standard', size: 4, setId: 'random' },
   toolMode: 'interact', // 'interact' | 'pen' | 'eraser' | 'pin'
   toolColor: 'evil',
@@ -208,7 +207,7 @@ function abandonRun(){
   APP.screen='home'; APP.modal=null; saveMeta(); render();
 }
 function goHome(){
-  if(APP.screen==='game'&&APP.run?.isQuickCase&&APP.game?.status==='playing'
+  if(APP.screen==='game'&&APP.run?.isQuickCase&&!APP.run?.isDemo&&APP.game?.status==='playing'
     &&!confirm('離開會結束這次快速練習，主線存檔會保留。')) return;
   if(APP.game) APP.game.confirmArrestIdx=null;
   saveMeta();
@@ -231,8 +230,8 @@ function resumeActiveRun(){
   APP.screen='game'; saveMeta(); render();
 }
 function resetAllProgress(){
-  if(!confirm('重置所有解鎖階級、調查進度與戰績？自訂台詞會保留。'))return;
-  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly};
+  if(!confirm('重置所有解鎖階級、調查進度與戰績？'))return;
+  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout};
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
 }
@@ -256,6 +255,7 @@ function closeModal(all=false){
 }
 function render(){
   const root=document.getElementById('app');
+  if(penaltyTimer && (APP.screen!=='game' || APP.game!==APP._lastRenderedGame)) clearMisArrest();
   const same=APP._lastRenderedScreen===APP.screen && APP._lastRenderedGame===APP.game;
   const sameTile=same&&APP.game&&APP._tile===APP.game.selectedIdx&&APP._state===APP.game.status&&APP._picking===!!APP.game.pendingAbility;
   const y=same?window.scrollY:0;
@@ -418,7 +418,7 @@ function proceedAfterCaseWin() {
   if (!run || !g || g.status !== 'won') return;
   if(g.settled)return;
   g.settled=true;
-  APP.meta.casesSolved++;
+  if(!run.isDemo) APP.meta.casesSolved++;
   run.rep = g.rep;
 
   if (run.isQuickCase) {
@@ -541,6 +541,31 @@ function onInvestigateSelected() {
   render();
 }
 
+// One impact after a confirmed mistake. No animation state in the save file.
+let penaltyTimer;
+function showMisArrest(penalty) {
+  const {addr, before, after, max, hidden}=penalty;
+  const node=document.getElementById('arrest-effect');
+  if(!node) return;
+  clearTimeout(penaltyTimer);
+  const title=hidden?'聲望下降':`聲望 −${before-after}`;
+  const stars=hidden?'':`<span class="lost-stars" aria-hidden="true">${Array.from({length:max},(_,i)=>
+    `<i class="${i<after?'kept':i<before?'lost':'spent'}">${icon('star')}</i>`).join('')}</span>`;
+  node.innerHTML=`<div class="penalty-shade"></div><div class="penalty-slip">
+    <div>${icon('alert')}誤捕 #${addr}</div><strong>${title}</strong>
+    ${stars}${hidden?'':`<small>${before} → ${after} / ${max}</small>`}
+  </div>`;
+  document.querySelector('.rep')?.classList.add('took-hit');
+  penaltyTimer=setTimeout(clearMisArrest,1650);
+}
+function clearMisArrest(){
+  clearTimeout(penaltyTimer);
+  penaltyTimer=null;
+  const node=document.getElementById('arrest-effect');
+  if(node)node.textContent='';
+  document.querySelector('.rep')?.classList.remove('took-hit');
+}
+
 function onArrestSelected() {
   const g = APP.game;
   if (!g || g.selectedIdx === null) return;
@@ -550,9 +575,10 @@ function onArrestSelected() {
     return;
   }
   g.confirmArrestIdx = null;
-  arrestTile(g, g.selectedIdx);
+  const result=arrestTile(g, g.selectedIdx);
   saveMeta();
   render();
+  if(result.penalty) showMisArrest(result.penalty);
 }
 
 function onTriggerAbility() {
@@ -626,14 +652,113 @@ function setTileNote(val) {
   saveMeta();
 }
 
-function cycleSuspectMark(roleId) {
-  const g = APP.game;
-  if (!g) return;
-  const cur = g.suspectMarks[roleId] || 0;
-  g.suspectMarks[roleId] = (cur + 1) % 4;
-  saveMeta();
-  render();
+const SUSPECT_TAGS = ['', '×', '✓', '?'];
+const SUSPECT_STATES = ['未標記', '排除', '確認', '存疑'];
+function suspectLabel(role, mark) {
+  return `${role.zh}，${getClassZh(role.cls)}，${SUSPECT_STATES[mark]}。輕點標記，長按查看角色資料`;
 }
+function cycleSuspectMark(roleId) {
+  const g=APP.game, role=ROLES[roleId];
+  if (!g || !role || !g.visibleSuspects.includes(roleId)) return;
+  const next=((g.suspectMarks[roleId]||0)+1)%4;
+  g.suspectMarks[roleId]=next;
+  // The side panel and expanded list can coexist. Keep the entire board,
+  // canvas, scroll position and images mounted on this high-frequency path.
+  for (const button of document.querySelectorAll('[data-suspect]')) {
+    if (button.dataset.suspect!==roleId) continue;
+    button.dataset.mark=String(next);
+    button.querySelector('.roster-mark').textContent=SUSPECT_TAGS[next];
+    button.setAttribute('aria-label',suspectLabel(role,next));
+  }
+  saveMeta();
+}
+function rosterSwitch() {
+  const single=APP.meta.rosterLayout==='single', to=single?'緊湊':'單列';
+  return `<button class="layout-switch" data-roster-switch onclick="switchRosterLayout()" aria-label="切換至${to}名單">${icon(single?'grid':'rows')}<span>${to}</span></button>`;
+}
+function switchRosterLayout() {
+  const g=APP.game;
+  if (!g) return;
+  const single=APP.meta.rosterLayout!=='single';
+  APP.meta.rosterLayout=single?'single':'compact';
+  for(const node of document.querySelectorAll('[data-roster-list]')){
+    node.innerHTML=renderSuspectsDrawer(g);
+    node.scrollTop=0;
+  }
+  for(const btn of document.querySelectorAll('[data-roster-switch]')){
+    const to=single?'緊湊':'單列';
+    btn.innerHTML=icon(single?'grid':'rows')+`<span>${to}</span>`;
+    btn.setAttribute('aria-label','切換至'+to+'名單');
+  }
+  saveMeta();
+}
+function renderSuspectsDrawer(g) {
+  if(!g.visibleSuspects.length) return '<p class="dim">「完美犯罪」生效中，調查後才會加入嫌疑人。</p>';
+  const single=APP.meta.rosterLayout==='single';
+  const renderPerson=id=>{
+    const r=ROLES[id], mk=g.suspectMarks[id]||0;
+    if(!r) return '';
+    const button=`<button class="roster-person cls-${r.cls} ${r.zh.length>=5?'wide-name':''}" data-suspect="${esc(id)}" data-mark="${mk}" aria-label="${suspectLabel(r,mk)}" aria-keyshortcuts="Shift+Enter" onclick="cycleSuspectMark(this.dataset.suspect)">
+      <span class="roster-icon">${roleArt(r)}<b class="roster-mark" aria-hidden="true">${SUSPECT_TAGS[mk]}</b></span><span class="roster-name">${esc(r.zh)}</span>
+    </button>`;
+    return single?`<div class="roster-line">${button}<button class="profile-shortcut" aria-label="${esc(r.zh)}的角色資料" onclick="openRoleModal('${id}')">${icon('info')}</button></div>`:button;
+  };
+  const ids=g.visibleSuspects.filter(id=>ROLES[id]);
+  if(single) return `<div class="roster-single">${ids.map(renderPerson).join('')}</div>`;
+  return `<div class="roster-compact">${Object.keys(CLASS_META).map(cls=>{
+    const group=ids.filter(id=>ROLES[id].cls===cls);
+    if(!group.length) return '';
+    return `<section class="sus-group cls-${cls}"><header>${getClassZh(cls)} <small>${group.length}</small></header>
+      <div class="roster-chips">${group.map(renderPerson).join('')}</div></section>`;
+  }).join('')}</div>`;
+}
+
+// Let Safari handle scrolling. A hold, a cancelled touch or a drag must
+// never also count as an ordinary click, even when Safari synthesizes one.
+(function installRosterGestures(){
+  let press=null, ignored=null, held=false;
+  const find=e=>e.target.closest?.('[data-suspect]');
+  function end(cancelled=false) {
+    if(!press) return;
+    clearTimeout(press.timer);
+    if(cancelled) ignored=press.button;
+    press=null;
+  }
+  document.addEventListener('pointerdown',e=>{
+    if(e.isPrimary===false){ end(true); return; }
+    end();
+    ignored=null; held=false;
+    const button=find(e);
+    if(!button || e.button!==0) return;
+    press={button,id:e.pointerId,x:e.clientX,y:e.clientY};
+    press.timer=setTimeout(()=>{
+      if(!press || press.button!==button || !button.isConnected) return;
+      end(true); held=true;
+      openRoleModal(button.dataset.suspect);
+    },450);
+  },true);
+  document.addEventListener('pointermove',e=>{
+    if(press && press.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>9) end(true);
+  },true);
+  document.addEventListener('pointerup',e=>{ if(press?.id===e.pointerId) end(); },true);
+  document.addEventListener('pointercancel',()=>end(true),true);
+  document.addEventListener('scroll',()=>end(true),true);
+  window.addEventListener('blur',()=>end(true));
+  document.addEventListener('contextmenu',e=>{ if(find(e)) e.preventDefault(); });
+  document.addEventListener('click',e=>{
+    if(ignored && e.detail!==0 && (held || find(e)===ignored)){
+      e.preventDefault(); e.stopImmediatePropagation();
+    }
+    ignored=null;
+  },true);
+  document.addEventListener('keydown',e=>{
+    const button=find(e);
+    if(button && ((e.shiftKey && e.key==='Enter') || e.key==='ContextMenu')){
+      e.preventDefault();
+      openRoleModal(button.dataset.suspect);
+    }
+  });
+})();
 
 function toggleRevealAll() {
   if (!APP.game || APP.game.status==='playing') return;
@@ -683,16 +808,6 @@ function openSettingsModal() {
   render();
 }
 
-function openSpeechEditor(roleId = null) {
-  APP.speechRoleFilter = roleId || null;
-  if (roleId) {
-    APP.speechSearch = '';
-    APP.speechFilterModified = false;
-  }
-  APP.speechIoMode = null;
-  APP.speechIoMsg = '';
-  sectionModal({type:'speech_editor'});
-}
 
 // ============================================================
 // Display Helpers
@@ -1024,7 +1139,7 @@ function renderHome(){
     </section>
     <nav class="lobby-nav">
       <button onclick="openCodex()">${icon('book')}圖鑑</button>
-      <button onclick="openSpeechEditor()">${icon('edit')}自訂台詞${countCustomSpeech()?'<i class="notice-dot"></i>':''}</button>
+      <button class="offline-status" onclick="openOfflinePanel()">${icon('offline')}<span data-offline>${offlineLabel()}</span></button>
       <button onclick="openSettingsModal()">${icon('settings')}玩法設定</button>
     </nav>
     <section class="setup">
@@ -1082,6 +1197,26 @@ function renderLeads(){
   </section>`;
 }
 
+const TOOL_MODES=[['interact','select','操作'],['pen','edit','畫筆'],['eraser','erase','擦膠'],['pin','pin','圖釘']];
+function renderToolSwitch(){
+  const [id, ico, label]=TOOL_MODES.find(([id])=>id===APP.toolMode)||TOOL_MODES[0];
+  const color=(id==='pen'||id==='pin')?`<i style="background:${TOOL_COLOR_MAP[APP.toolColor].hex}"></i>`:'';
+  return `<button class="tool-switch ${id!=='interact'?'in-use':''}" aria-label="工具，目前為${label}" aria-haspopup="dialog" aria-expanded="${APP.modal?.type==='tools'}" onclick="openToolPanel()">
+    ${icon(ico)}<span>${id==='interact'?'工具':label}</span>${color}<svg class="tool-chevron" viewBox="0 0 10 6" aria-hidden="true"><path d="m1 1 4 4 4-4" stroke="currentColor" stroke-width="1.5" fill="none"/></svg>
+  </button>`;
+}
+function openToolPanel(){
+  if(!APP.game) return;
+  const rect=document.querySelector('.tool-switch')?.getBoundingClientRect();
+  APP.modal={type:'tools',anchor:rect?Math.round(rect.left+rect.width/2):0};
+  render();
+}
+function refreshToolPanel(){
+  const box=document.getElementById('tool-choices');
+  if(APP.modal?.type==='tools' && box) box.innerHTML=renderToolkitBar(APP.game);
+  else render();
+}
+
 function renderGame(){
   const g=APP.game,run=APP.run;
   if(!g || !run) return renderHome();
@@ -1102,6 +1237,7 @@ function renderGame(){
         <b>${run.isQuickCase?'快速單局':`案件 ${run.caseIndex}/${run.casesTotal}`} <span>T${run.tier} ${run.mode==='challenge'?'挑戰':'標準'}</span></b>
         <small>${esc(run.setNameZh)}</small>
       </div>
+      ${renderToolSwitch()}
       <div class="time ${clockRinging?'ringing':''} ${hasQuirk(g,'Ticking Clock')&&g.time>=18?'urgent':''}" aria-label="案件時間">
         ${icon(clockRinging?'bell':'clock')}${getDisplayedClock(g)}h${clockGlitch&&!g.revealAll?'?':''}
       </div>
@@ -1125,7 +1261,6 @@ function renderGame(){
           ${renderInspector(g,selTile)}
           ${tray}
         </div>
-        ${renderToolkitBar(g)}
       </div>
       <div class="board-wrap mode-${APP.toolMode}">
         <div class="board-stage">
@@ -1143,8 +1278,9 @@ function renderGame(){
         </div>
       </div>
       <aside class="roster">
-        <header>${icon('people')} 嫌疑名單 <small>${g.visibleSuspects.length}</small><button onclick="APP.modal={type:'suspects'};render()" aria-label="展開名單及標記說明">${icon('grid')}</button></header>
-        <div class="roster-list">${renderSuspectsDrawer(g,false)}</div>
+        <header><button class="expand-roster" onclick="APP.modal={type:'suspects'};render()" aria-label="展開嫌疑名單及標記說明">${icon('people')}嫌疑名單 <small>${g.visibleSuspects.length}</small></button>${rosterSwitch()}</header>
+        <div class="roster-list" data-roster-list>${renderSuspectsDrawer(g)}</div>
+        <div class="roster-guide">輕點標記 · 長按詳情</div>
       </aside>
     </section>
   </section>`;
@@ -1165,8 +1301,7 @@ function renderNotices(g,run,pa){
     const target={location:'地點',surrounding:'周圍鄰居',abilityRole:'已調查的技能角色'}[pa.targetType]||'角色';
     return `<div class="banner banner-ability"><span>${esc(getTileVisual(g,g.board[pa.actorIdx]).name)} · 選擇${target} ${pa.targets.length}/${pa.needed}</span><button class="btn btn-sm" onclick="cancelPendingAbility()">取消</button></div>`;
   }
-  return `${g.judgeLocked?`<div class="banner banner-judge">法官封鎖調查，須先逮捕一人</div>`:''}
-    ${g.postStampNotice?`<div class="banner banner-post-notice"><span>${esc(g.postStampNotice)}</span><button class="shortcut" aria-label="關閉印章通知" onclick="APP.game.postStampNotice=null;saveMeta();render()">${icon('close')}</button></div>`:''}`;
+  return g.judgeLocked?'<div class="banner banner-judge">法官封鎖調查，須先逮捕一人</div>':'';
 }
 function renderTile(g,tile,highlights,pa,actor,cfg){
   if(tile.type==='empty') return '<div class="tile empty" aria-hidden="true"></div>';
@@ -1186,33 +1321,32 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
   const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
-  const latest=tile.announcements?.slice(-1)[0];
-  const mini=tile.dead?'已死亡':tile.arrested?'已逮捕':vis.obscured?obscureText(latest?.text||''):(latest?.text||'');
-  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}" aria-pressed="${Boolean(pa?picked:selected)}" onclick="onTileClick(${tile.idx})">
-    ${vis.isDoor?`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
-      ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`
-      :`<span class="t-addr">${addr}</span><span class="t-glyph">${visualArt(vis)}</span>
-      <span class="t-name${lie}">${esc(vis.name)}</span>
-      ${mini?`<span class="t-mini">${esc(mini)}</span>`:''}`}
-    ${status?`<i class="t-badge ${status}">${icon(status)}</i>`:''}
+  const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
+  const obscured=tile.obscured&&!g.revealAll;
+  const mini=tile.dead&&!g.revealAll?'已死亡':statement?
+    (obscured?obscureText(statement.text):statement.text):
+    tile.arrested?'已逮捕':action?'可發動技能':tile.abilityUsed&&tile.investigated?'已使用技能':'尚未發言';
+  let face;
+  if (vis.isDoor){
+    face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
+      ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
+  }else if(isLoc){
+    face=`<span class="t-glyph">${visualArt(vis)}</span><span class="t-name">${esc(vis.name)}</span>`;
+  }else{
+    classes.push('file-card');
+    face=`<span class="t-addr">${addr}</span>
+      <span class="file-person name-${Math.min(vis.name.length,5)}">
+        <span class="file-symbol">${visualArt(vis)}</span><span class="file-name${lie}">${esc(vis.name)}</span>
+      </span>
+      <span class="file-quote ${mini.length<=7?'brief':''}"><span>${esc(mini)}</span></span>`;
+  }
+  const spoken=!vis.isDoor&&!isLoc?'，'+esc(mini):'';
+  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(vis.name)}${action?' 有技能':''}${lie?' 標記說謊':''}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" onclick="onTileClick(${tile.idx})">
+    ${face}${status?`<i class="t-badge ${status}">${icon(status)}</i>`:''}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
 
-function renderSuspectsDrawer(g,showHint=true){
-  if(!g.visibleSuspects.length) return `<p class="dim">「完美犯罪」生效中，調查後才會加入嫌疑人。</p>`;
-  return `${showHint?'<div class="legend">點角色輪換標記　<span>× 排除</span>　<span>✓ 確認</span>　<span>？存疑</span><br>點右側資訊按鈕查看技能。</div>':''}
-    ${Object.keys(CLASS_META).map(cls=>{
-      const ids=g.visibleSuspects.filter(id=>ROLES[id]?.cls===cls);
-      if(!ids.length) return '';
-      return `<section class="sus-group cls-${cls}"><header>${getClassZh(cls)} <small>${ids.length}</small></header>
-        <div class="sus-list">${ids.map(id=>{
-          const r=ROLES[id],mk=g.suspectMarks[id]||0;
-          return `<div class="sus-item mark-${mk}"><button class="sus-label" aria-label="標記${r.zh}，目前${['未標記','排除','確認','存疑'][mk]}" onclick="cycleSuspectMark('${id}')">${roleArt(r)}<span>${r.zh}</span>${mk?`<b>${['','×','✓','?'][mk]}</b>`:''}</button>
-            <button class="s-info" onclick="openRoleModal('${id}')" aria-label="${r.zh}技能">${icon('info')}</button></div>`;
-        }).join('')}</div></section>`;
-    }).join('')}`;
-}
 function catalogGrid(list){
   if(!list.length) return '<div class="no-match">沒有符合條件的角色。<button class="btn btn-sm" onclick="resetFilters()">清除篩選</button></div>';
   return `<div class="catalog-grid">${list.map(r=>`<button class="id-card cls-bg-${r.cls}" onclick="openRoleModal('${r.id}')" aria-label="T${r.tier} ${getClassZh(r.cls)} ${esc(r.zh)}">
@@ -1269,7 +1403,7 @@ function renderToolkitBar(g) {
   return `
     <div class="toolkit-wrap">
       <div class="toolkit-modes">
-        ${[['interact','select','操作'],['pen','edit','畫筆'],['eraser','erase','擦膠'],['pin','pin','圖釘']].map(([id,ico,label])=>`<button class="tool-btn ${mode===id?'active':''}" aria-pressed="${mode===id}" aria-label="${label}" ${dis&&id!=='interact'?'disabled':''} onclick="setToolMode('${id}')">${icon(ico)}<span>${label}</span></button>`).join('')}
+        ${TOOL_MODES.map(([id,ico,label])=>`<button class="tool-btn ${mode===id?'active':''}" aria-pressed="${mode===id}" aria-label="${label}" ${dis&&id!=='interact'?'disabled':''} onclick="setToolMode('${id}')">${icon(ico)}<span>${label}</span></button>`).join('')}
       </div>
       ${mode === 'pen' ? `
         <div class="toolkit-sub">
@@ -1277,15 +1411,15 @@ function renderToolkitBar(g) {
             ${TOOL_COLORS.map(c => `
               <button class="color-swatch ${APP.toolColor === c.id ? 'active' : ''}"
                 style="background:${c.hex};color:${c.text}" title="${c.label}"
-                onclick="APP.toolColor='${c.id}';render()">${c.label}</button>
+                onclick="APP.toolColor='${c.id}';refreshToolPanel()">${c.label}</button>
             `).join('')}
           </div>
           <div class="toolkit-ctrl">
             <div class="size-pills">
               <span class="muted" style="font-size:10.5px">粗細：</span>
-              <button class="mini-pill-btn ${APP.penSize===4?'active':''}" onclick="APP.penSize=4;render()">細</button>
-              <button class="mini-pill-btn ${APP.penSize===7?'active':''}" onclick="APP.penSize=7;render()">中</button>
-              <button class="mini-pill-btn ${APP.penSize===13?'active':''}" onclick="APP.penSize=13;render()">粗</button>
+              <button class="mini-pill-btn ${APP.penSize===4?'active':''}" onclick="APP.penSize=4;refreshToolPanel()">細</button>
+              <button class="mini-pill-btn ${APP.penSize===7?'active':''}" onclick="APP.penSize=7;refreshToolPanel()">中</button>
+              <button class="mini-pill-btn ${APP.penSize===13?'active':''}" onclick="APP.penSize=13;refreshToolPanel()">粗</button>
             </div>
             <div class="size-pills">
               <button class="mini-pill-btn" onclick="undoDraw()">復原</button>
@@ -1298,9 +1432,9 @@ function renderToolkitBar(g) {
           <div class="toolkit-ctrl">
             <div class="size-pills">
               <span class="muted" style="font-size:10.5px">擦膠大小：</span>
-              <button class="mini-pill-btn ${APP.eraserSize===20?'active':''}" onclick="APP.eraserSize=20;render()">小</button>
-              <button class="mini-pill-btn ${APP.eraserSize===34?'active':''}" onclick="APP.eraserSize=34;render()">中</button>
-              <button class="mini-pill-btn ${APP.eraserSize===56?'active':''}" onclick="APP.eraserSize=56;render()">大</button>
+              <button class="mini-pill-btn ${APP.eraserSize===20?'active':''}" onclick="APP.eraserSize=20;refreshToolPanel()">小</button>
+              <button class="mini-pill-btn ${APP.eraserSize===34?'active':''}" onclick="APP.eraserSize=34;refreshToolPanel()">中</button>
+              <button class="mini-pill-btn ${APP.eraserSize===56?'active':''}" onclick="APP.eraserSize=56;refreshToolPanel()">大</button>
             </div>
             <div class="size-pills">
               <button class="mini-pill-btn" onclick="undoDraw()">復原</button>
@@ -1314,7 +1448,7 @@ function renderToolkitBar(g) {
             ${TOOL_COLORS.map(c => `
               <button class="color-swatch ${APP.toolColor === c.id ? 'active' : ''}"
                 style="background:${c.hex};color:${c.text}" title="${c.label}"
-                onclick="APP.toolColor='${c.id}';render()">${c.label}</button>
+                onclick="APP.toolColor='${c.id}';refreshToolPanel()">${c.label}</button>
             `).join('')}
           </div>
           <div class="toolkit-ctrl">
@@ -1325,7 +1459,7 @@ function renderToolkitBar(g) {
       ` : hasAnyMark ? `
         <div class="toolkit-ctrl" style="padding-top:2px">
           <span class="muted" style="font-size:10.5px">已保留筆記</span>
-          <button class="mini-pill-btn" onclick="APP.hideAnnotations=!APP.hideAnnotations;render()">
+          <button class="mini-pill-btn" onclick="APP.hideAnnotations=!APP.hideAnnotations;refreshToolPanel()">
             ${APP.hideAnnotations ? '顯示筆記' : '暫隱筆記'}
           </button>
         </div>
@@ -1510,7 +1644,7 @@ function renderInspector(g, tile) {
           <button class="pin-choice ${tile.pin==='evil'?'active':''}" onclick="setTilePin('evil')"><i class="pin-evil"></i>惡</button>
           <button class="pin-choice ${tile.pin==='warn'?'active':''}" onclick="setTilePin('warn')"><i class="pin-warn"></i>疑</button>
           <button class="pin-choice ${tile.pin==='meddler'?'active':''}" onclick="setTilePin('meddler')"><i class="pin-meddler"></i>攪</button>
-          <button class="pin-choice pin-lie-btn ${tile.markLie?'active':''}" onclick="toggleTileLie()">謊</button>
+          <button class="pin-choice pin-lie-btn ${tile.markLie?'active':''}" aria-pressed="${!!tile.markLie}" aria-label="以紫色底線標記說謊" onclick="toggleTileLie()">謊</button>
         </div>
       </div>
       <input class="note-input" maxlength="60" enterkeyhint="done" aria-label="推理備忘" type="text" placeholder="寫下對 #${tile.addr} 的推理備忘…"
@@ -1544,7 +1678,7 @@ function renderEvidence(g){
       const notes= t.dead&&!g.revealAll?[]:t.announcements.filter(a=>a.text&&a.text.trim());
       const pin={good:'好',evil:'惡',warn:'疑',meddler:'攪'}[t.pin]||'';
       return `<button class="statement" onclick="jumpToAddress(${t.idx})" ${g.pendingAbility?'disabled':''}>
-        <span class="statement-head ${v.cls?'cls-'+v.cls:''}">${visualArt(v)}<b>#${t.addr} ${esc(v.name)}</b>
+        <span class="statement-head ${v.cls?'cls-'+v.cls:''}">${visualArt(v)}<b>#${t.addr} <span class="${t.markLie&&!g.revealAll?'mark-lie':''}">${esc(v.name)}</span></b>
           ${t.dead?' · 已死亡':t.arrested?' · 已逮捕':''}
           <small>${pin}${t.markLie?' 謊':''}</small></span>
         ${notes.map(a=>`<span class="statement-line">${t.obscured&&!g.revealAll?esc(obscureText(a.text)):renderRichSpeech(a.text)}</span>`).join('')}
@@ -1792,12 +1926,19 @@ function renderModal() {
 
   let title = '', body = '';
 
-  if(mod.type==='tier'){
+  if(mod.type==='offline'){
+    title='離線遊玩';
+    body=renderOfflineInfo()+demoAction();
+  }else if(mod.type==='tier'){
     title=esc(TIER_INFO[mod.tier-1].title);
     body=tierBody(mod.tier);
   }else if(mod.type==='suspects'){
     title='嫌疑名單';
-    body=renderSuspectsDrawer(APP.game,true);
+    body=`<div class="roster-controls"><div class="legend">輕點標記 · 長按詳情<br><span>× 排除</span>　<span>✓ 確認</span>　<span>？存疑</span></div>${rosterSwitch()}</div>
+      <div data-roster-list>${renderSuspectsDrawer(APP.game)}</div>`;
+  }else if(mod.type==='tools'){
+    title='偵探工具';
+    body=`<div id="tool-choices">${renderToolkitBar(APP.game)}</div>`;
   }else if (mod.type === 'role') {
     const r = ROLES[mod.roleId];
     title = `${r.zh}`;
@@ -1820,11 +1961,6 @@ function renderModal() {
         </div>
       </div>
       </section></div>
-      ${SPEECH_ROLE_SET.has(r.id) ? `
-        <button class="btn btn-sm btn-block" style="margin-top:8px" onclick="openSpeechEditor('${r.id}')">
-          編輯「${esc(r.zh)}」的台詞
-        </button>
-      ` : ''}
     `;
   }
   else if (mod.type === 'mytho_pick') {
@@ -1844,10 +1980,6 @@ function renderModal() {
   else if (mod.type === 'codex') {
     title = '辦公室圖鑑';
     body = renderCodexBody();
-  }
-  else if (mod.type === 'speech_editor') {
-    title = '自訂角色台詞';
-    body = renderSpeechEditorBody();
   }
   else if (mod.type === 'log') {
     const g = APP.game;
@@ -1925,11 +2057,6 @@ function renderModal() {
             <b>進階／說謊說明：</b><br>${esc(r.extra)}
           </div>
         </div>
-        ${SPEECH_ROLE_SET.has(r.id) ? `
-          <button class="btn btn-sm btn-block" style="margin-top:8px" onclick="openSpeechEditor('${r.id}')">
-            編輯「${esc(r.zh)}」的台詞
-          </button>
-        ` : ''}
       `;
     }
   }
@@ -1998,9 +2125,9 @@ function renderModal() {
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
           • <b>調查（+2h）：</b>打開門牌查看外觀與發言；部分角色擁有一次性主動技能。<br>
           • <b>逮捕（+1h）：</b>需連點兩次確認以防誤觸。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
-          • <b>偵探標記工具：</b>用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
+          • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
-          • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。按右邊的 ⓘ 查看技能。<br>
+          • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
           • <b>空間高亮：</b>點擊已調查角色時，版圖會自動高亮與其技能/口供相關的鄰居、行列、地點或門牌號。<br>
           • <b>模糊狀態：</b>隱藏文字但保留所有數字、#門牌號與標點符號，仍可據此推理！<br>
           • <b>時間與鐘樓：</b>多數事件（私家偵探10h、外科醫生12h、臥底18h、送奶工24h、連環殺手每9h、職業殺手每4h、鐘樓敲響）皆隨時間推進自動觸發。
@@ -2020,16 +2147,6 @@ function renderModal() {
 
       <div class="codex-item" style="margin-top:8px">
         <div class="codex-item-head">
-          <strong>自訂角色台詞</strong>
-          <button class="btn btn-sm" onclick="openSpeechEditor()">
-            開啟編輯器${countCustomSpeech() > 0 ? ` (${countCustomSpeech()})` : ''}
-          </button>
-        </div>
-        <div class="codex-item-desc dim">可自行核對、修改全部 ${SPEECH_ROLE_SET.size} 名發言角色的每一句中文台詞並支援 JSON 匯出／匯入；資料獨立儲存，重置遊戲存檔不會清除自訂句子。</div>
-      </div>
-
-      <div class="codex-item" style="margin-top:8px">
-        <div class="codex-item-head">
           <strong>重置本機存檔</strong>
           <button class="btn btn-sm btn-danger" onclick="resetAllProgress()">
             重置存檔
@@ -2041,12 +2158,12 @@ function renderModal() {
   }
 
   return `
-    <div class="modal-backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal-backdrop${mod.type==='tools'?' tool-layer':''}" ${mod.type==='tools'?`style="--anchor:${mod.anchor||0}px"`:''} onclick="if(event.target===this) closeModal()">
       <div class="modal-sheet modal-${mod.type}" role="dialog" aria-modal="true" tabindex="-1" aria-labelledby="sheet-title">
         <div class="modal-head">
           ${mod.parent?`<button class="close-btn" aria-label="上一頁" onclick="closeModal()">${icon('back')}</button>`:''}
           <div class="modal-title" id="sheet-title">${title}</div>
-          <button class="close-btn" aria-label="關閉" onclick="closeModal(true)">${icon("close")}</button>
+          ${mod.type==='tools'?`<button class="tool-done" onclick="closeModal()">完成</button>`:`<button class="close-btn" aria-label="關閉" onclick="closeModal(true)">${icon("close")}</button>`}
         </div>
         ${body}
       </div>
@@ -2058,295 +2175,6 @@ function onCodexSearchInput(val) {
   APP.codexSearch = val;
   const el = document.getElementById('codex-roles-list');
   if (el) el.innerHTML = renderCodexRolesList();
-}
-
-// ---------- CUSTOM ROLE SPEECH EDITOR ----------
-const SPEECH_ITEM_MAP = {};
-for (const _entry of SPEECH_CATALOG) {
-  for (const _item of _entry.items) SPEECH_ITEM_MAP[_item.key] = _item;
-}
-
-function speechSafeId(key) {
-  return String(key).replace(/[^a-zA-Z0-9_-]/g, '_');
-}
-
-function formatSpeechPreview(item) {
-  if (!item) return '';
-  if (item.multiline) {
-    const lines = getPriestLiePool();
-    return `共 ${lines.length} 句隨機池 · 例：「${lines[0] || ''}」`;
-  }
-  return fmtSpeech(item.key, item.sample || {});
-}
-
-function renderSpeechEditorList() {
-  const q = (APP.speechSearch || '').trim().toLowerCase();
-  const entries = SPEECH_CATALOG.filter(entry => {
-    const r = ROLES[entry.roleId];
-    if (!r) return false;
-    if (APP.speechRoleFilter && entry.roleId !== APP.speechRoleFilter) return false;
-    if (APP.speechFilterModified) {
-      const anyMod = entry.items.some(it => CUSTOM_SPEECH[it.key] !== undefined);
-      if (!anyMod) return false;
-    }
-    if (q) {
-      const hay = [
-        r.zh, r.id,
-        ...entry.items.map(it => it.label),
-        ...entry.items.map(it => getSpeechTemplate(it.key)),
-        ...entry.items.map(it => it.def),
-      ].join(' ').toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
-
-  if (entries.length === 0) {
-    return `<div class="muted" style="text-align:center;padding:18px 8px;font-size:12px">
-      找不到符合條件的角色台詞。
-    </div>`;
-  }
-
-  return `
-    <div class="muted" style="font-size:11px;margin-bottom:6px">
-      共顯示 ${entries.length} 名發言角色（點擊變數標籤可直接插入佔位符）
-    </div>
-    ${entries.map(entry => {
-      const r = ROLES[entry.roleId];
-      const roleMod = entry.items.some(it => CUSTOM_SPEECH[it.key] !== undefined);
-      return `
-        <div class="speech-role-card ${roleMod ? 'has-modified' : ''}" id="speech-role-${speechSafeId(entry.roleId)}">
-          <div class="codex-item-head">
-            <strong>${roleArt(r)} ${esc(r.zh)} <span class="muted mono" style="font-size:10.5px">${esc(r.id)}</span></strong>
-            <div style="display:flex;gap:4px">
-              <span class="pill pill-${r.cls}">${getClassZh(r.cls)}</span>
-              <span class="pill pill-gold">T${r.tier}</span>
-            </div>
-          </div>
-          ${entry.items.map(item => {
-            const sid = speechSafeId(item.key);
-            const curVal = getSpeechTemplate(item.key);
-            const isMod = CUSTOM_SPEECH[item.key] !== undefined;
-            const prevTxt = formatSpeechPreview(item);
-            return `
-              <div class="speech-item-box ${isMod ? 'is-modified' : ''}" id="speech-item-${sid}">
-                <div class="speech-item-head">
-                  <div class="speech-item-label">
-                    <span>${esc(item.label)}</span>
-                    <span class="speech-mod-tag" id="speech-mod-${sid}" style="${isMod ? '' : 'display:none'}">已自訂</span>
-                  </div>
-                  <button class="btn btn-sm btn-ghost" id="speech-rst-${sid}" style="padding:2px 7px;font-size:10.5px"
-                    ${isMod ? '' : 'disabled'} onclick="onSpeechResetOne('${item.key}')">↺ 還原</button>
-                </div>
-                ${item.vars && item.vars.length ? `
-                  <div class="speech-vars-row">
-                    <span class="muted" style="font-size:10.5px">可用變數：</span>
-                    ${item.vars.map(v => `
-                      <button type="button" class="speech-var-chip" onclick="onSpeechInsertVar('${item.key}','${v}')">{${esc(v)}}</button>
-                    `).join('')}
-                  </div>
-                ` : ''}
-                ${item.multiline ? `
-                  <textarea class="speech-textarea" id="speech-inp-${sid}" rows="4"
-                    oninput="onSpeechEditInput('${item.key}', this.value)">${esc(curVal)}</textarea>
-                ` : `
-                  <input class="speech-input" id="speech-inp-${sid}" type="text"
-                    value="${esc(curVal)}" oninput="onSpeechEditInput('${item.key}', this.value)" />
-                `}
-                <div class="speech-preview">
-                  <span class="speech-preview-lbl">預覽：</span><span id="speech-prev-${sid}">${renderRichSpeech(prevTxt)}</span>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
-      `;
-    }).join('')}
-  `;
-}
-
-function renderSpeechEditorBody() {
-  const modCount = countCustomSpeech();
-  const totalRoles = SPEECH_CATALOG.length;
-  const totalItems = Object.keys(SPEECH_DEFAULTS).length;
-  const filterRole = APP.speechRoleFilter ? ROLES[APP.speechRoleFilter] : null;
-
-  return `
-    <div class="dim" style="font-size:11.5px;margin-bottom:8px;line-height:1.5">
-      共收錄 <b>${totalRoles}</b> 名發言角色、<b>${totalItems}</b> 句台詞模板。修改後立即自動儲存並套用於遊戲內對話與「檢視完整真相」（保留 <code>{addr}</code>、<code>{n}</code> 等變數佔位符即可自動代入數值）。
-    </div>
-
-    <div class="speech-toolbar">
-      <button class="btn btn-sm ${APP.speechIoMode === 'export' ? 'btn-primary' : ''}"
-        onclick="APP.speechIoMode=(APP.speechIoMode==='export'?null:'export');APP.speechIoMsg='';render()">📋 匯出 JSON</button>
-      <button class="btn btn-sm ${APP.speechIoMode === 'import' ? 'btn-primary' : ''}"
-        onclick="APP.speechIoMode=(APP.speechIoMode==='import'?null:'import');APP.speechIoMsg='';render()">📥 匯入 JSON</button>
-      <button class="btn btn-sm btn-danger" onclick="onSpeechResetAll()" ${modCount === 0 ? 'disabled' : ''}>
-        ↺ 全部還原 (<span id="speech-mod-count">${modCount}</span>)
-      </button>
-    </div>
-
-    ${APP.speechIoMode === 'export' ? `
-      <div class="speech-io-panel">
-        <div style="font-size:11.5px;font-weight:700;margin-bottom:5px;color:var(--gold)">
-          📋 匯出目前的自訂台詞（共 ${modCount} 句已修改）
-        </div>
-        <textarea class="speech-io-textarea" id="speech-export-textarea" readonly>${esc(JSON.stringify(CUSTOM_SPEECH, null, 2))}</textarea>
-        <div style="display:flex;gap:6px;margin-top:6px">
-          <button class="btn btn-sm btn-primary" style="flex:1" onclick="onSpeechCopyExport()">📄 複製到剪貼簿</button>
-          <button class="btn btn-sm btn-ghost" onclick="APP.speechIoMode=null;render()">收起</button>
-        </div>
-        <div class="speech-io-msg" id="speech-io-msg">${esc(APP.speechIoMsg)}</div>
-      </div>
-    ` : ''}
-
-    ${APP.speechIoMode === 'import' ? `
-      <div class="speech-io-panel">
-        <div style="font-size:11.5px;font-weight:700;margin-bottom:5px;color:var(--gold)">
-          📥 貼上先前匯出的 JSON 以套用自訂台詞
-        </div>
-        <textarea class="speech-io-textarea" id="speech-import-textarea" placeholder='例如：{ "doppelganger.bad": "事情不太對勁。" }'></textarea>
-        <div style="display:flex;gap:6px;margin-top:6px">
-          <button class="btn btn-sm btn-good" style="flex:1" onclick="onSpeechApplyImport()">✓ 匯入並合併套用</button>
-          <button class="btn btn-sm btn-ghost" onclick="APP.speechIoMode=null;render()">收起</button>
-        </div>
-        <div class="speech-io-msg" id="speech-io-msg">${esc(APP.speechIoMsg)}</div>
-      </div>
-    ` : ''}
-
-    ${filterRole ? `
-      <div class="speech-toolbar" style="justify-content:space-between;background:var(--bg-desk);padding:6px 9px;border-radius:8px;border:1px solid var(--border-hi)">
-        <span style="font-size:12px">目前篩選：<b>${roleArt(filterRole)} ${esc(filterRole.zh)}</b></span>
-        <button class="btn btn-sm" onclick="APP.speechRoleFilter=null;render()">顯示全部 ${totalRoles} 名角色</button>
-      </div>
-    ` : `
-      <input class="codex-search" id="speech-search-input" type="text"
-        placeholder="搜尋角色名稱或台詞關鍵字…"
-        value="${esc(APP.speechSearch)}" oninput="onSpeechSearchInput(this.value)" />
-      <div class="codex-filter">
-        <button class="btn btn-sm ${!APP.speechFilterModified ? 'btn-primary' : ''}"
-          onclick="APP.speechFilterModified=false;render()">全部發言角色 (${totalRoles})</button>
-        <button class="btn btn-sm ${APP.speechFilterModified ? 'btn-primary' : ''}"
-          onclick="APP.speechFilterModified=true;render()">僅顯示已修改 (<span id="speech-filter-mod-count">${modCount}</span>)</button>
-      </div>
-    `}
-
-    <div id="speech-editor-list">${renderSpeechEditorList()}</div>
-  `;
-}
-
-function onSpeechSearchInput(val) {
-  APP.speechSearch = val;
-  const el = document.getElementById('speech-editor-list');
-  if (el) el.innerHTML = renderSpeechEditorList();
-}
-
-function syncSpeechItemDom(key) {
-  const sid = speechSafeId(key);
-  const item = SPEECH_ITEM_MAP[key];
-  const isMod = CUSTOM_SPEECH[key] !== undefined;
-  const prevEl = document.getElementById('speech-prev-' + sid);
-  if (prevEl && item) prevEl.innerHTML = renderRichSpeech(formatSpeechPreview(item));
-  const modEl = document.getElementById('speech-mod-' + sid);
-  if (modEl) modEl.style.display = isMod ? '' : 'none';
-  const rstEl = document.getElementById('speech-rst-' + sid);
-  if (rstEl) rstEl.disabled = !isMod;
-  const boxEl = document.getElementById('speech-item-' + sid);
-  if (boxEl) boxEl.classList.toggle('is-modified', isMod);
-  const cnt = countCustomSpeech();
-  const c1 = document.getElementById('speech-mod-count');
-  if (c1) {
-    c1.textContent = String(cnt);
-    if (c1.parentElement && c1.parentElement.tagName === 'BUTTON') {
-      c1.parentElement.disabled = (cnt === 0);
-    }
-  }
-  const c2 = document.getElementById('speech-filter-mod-count');
-  if (c2) c2.textContent = String(cnt);
-}
-
-function onSpeechEditInput(key, val) {
-  setCustomSpeech(key, val);
-  syncSpeechItemDom(key);
-}
-
-function onSpeechInsertVar(key, varName) {
-  const sid = speechSafeId(key);
-  const inp = document.getElementById('speech-inp-' + sid);
-  const token = '{' + varName + '}';
-  if (!inp) return;
-  const start = typeof inp.selectionStart === 'number' ? inp.selectionStart : inp.value.length;
-  const end = typeof inp.selectionEnd === 'number' ? inp.selectionEnd : inp.value.length;
-  inp.value = inp.value.slice(0, start) + token + inp.value.slice(end);
-  if (inp.focus) inp.focus();
-  if (inp.setSelectionRange) {
-    try { inp.setSelectionRange(start + token.length, start + token.length); } catch {}
-  }
-  onSpeechEditInput(key, inp.value);
-}
-
-function onSpeechResetOne(key) {
-  resetCustomSpeechKey(key);
-  const sid = speechSafeId(key);
-  const inp = document.getElementById('speech-inp-' + sid);
-  if (inp) inp.value = SPEECH_DEFAULTS[key] || '';
-  syncSpeechItemDom(key);
-}
-
-function onSpeechResetAll() {
-  if (!confirm('確定要將所有角色台詞還原為遊戲預設值？')) return;
-  resetAllCustomSpeech();
-  render();
-}
-
-function onSpeechCopyExport() {
-  const ta = document.getElementById('speech-export-textarea');
-  const msgEl = document.getElementById('speech-io-msg');
-  const txt = JSON.stringify(CUSTOM_SPEECH, null, 2);
-  if (navigator && navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(txt).then(() => {
-      APP.speechIoMsg = '✓ 已複製 JSON 到剪貼簿！';
-      if (msgEl) msgEl.textContent = APP.speechIoMsg;
-    }).catch(() => {
-      if (ta) { ta.select(); }
-      APP.speechIoMsg = '請長按上方文字框全選複製。';
-      if (msgEl) msgEl.textContent = APP.speechIoMsg;
-    });
-  } else {
-    if (ta) { ta.select(); }
-    APP.speechIoMsg = '已全選文字框，請直接複製。';
-    if (msgEl) msgEl.textContent = APP.speechIoMsg;
-  }
-}
-
-function onSpeechApplyImport() {
-  const ta = document.getElementById('speech-import-textarea');
-  const raw = ta ? ta.value.trim() : '';
-  if (!raw) {
-    APP.speechIoMsg = '⚠️ 請先貼上 JSON 內容。';
-    const msgEl = document.getElementById('speech-io-msg');
-    if (msgEl) msgEl.textContent = APP.speechIoMsg;
-    return;
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      throw new Error('格式需為 JSON 物件 { "key": "台詞" }');
-    }
-    let applied = 0;
-    for (const k of Object.keys(parsed)) {
-      if (SPEECH_DEFAULTS[k] !== undefined && typeof parsed[k] === 'string') {
-        setCustomSpeech(k, parsed[k]);
-        applied++;
-      }
-    }
-    APP.speechIoMsg = `✓ 成功匯入並套用 ${applied} 筆自訂台詞！`;
-    render();
-  } catch (e) {
-    APP.speechIoMsg = '❌ JSON 解析失敗：' + (e.message || '格式錯誤');
-    const msgEl = document.getElementById('speech-io-msg');
-    if (msgEl) msgEl.textContent = APP.speechIoMsg;
-  }
 }
 
 function renderCodexBody() {
@@ -2459,12 +2287,128 @@ window.addEventListener('orientationchange', () => {
   }, 120);
 });
 
-// A first online visit can prepare the same folder for offline use on HTTPS.
-// File previews and browsers without service workers use the files directly.
-if('serviceWorker' in window.navigator && /^https?:$/.test(window.location.protocol)){
-  window.addEventListener('load',()=>{
-    navigator.serviceWorker.register('./office-worker.js',{scope:'./',updateViaCache:'none'})
-      .catch(()=>{ /* Play from the network if offline storage is blocked. */ });
-  });
+// A repeatable practice case for testing touch controls and offline use.
+// Using the practice slot keeps this fixture away from the player's campaign.
+function demoAction(){
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。點「單列」或「緊湊」比較名單，長按角色查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+    <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button></div>`;
 }
-
+function startRosterDemo(){
+  if(APP.screen!=='home')return;
+  const ids=['Priest','Empath','Reporter','Partner','Clock Maker','Tailor','Drunkard','Conman','Scoundrel','Accountant'];
+  const roles=['Partner','Reporter','Accountant','Priest','Clock Maker','Scoundrel'];
+  const board=[{idx:0,type:'location',locType:'Crime Scene',shownLocType:'Crime Scene'},
+    ...roles.map((id,i)=>{
+      const r=ROLES[id];
+      return {idx:i+1,type:'role',addr:i+1,realRole:id,realClass:r.cls,
+        alignment:CLASS_META[r.cls].defaultAlign,origRole:id,transformedFrom:null,lies:r.lies,
+        tainted:false,appearanceTainted:false,shownRole:id==='Accountant'?'Empath':id,
+        pretends:id==='Accountant',investigated:i===0,investigatedAt:i===0?0:null,
+        revealed:false,fakeRevealRole:null,dead:false,arrested:false,obscured:false,
+        attemptedLocked:false,abilityUsed:false,announcements:[],meta:{},pin:null,markLie:i===0,note:''};
+    }),{idx:7,type:'empty'},{idx:8,type:'location',locType:'Clock Tower',shownLocType:'Clock Tower'}];
+  pushAnnouncement(board[1],'#6 是惡棍',0,[6],'#6 是惡棍',false);
+  const ratio={Innocent:4,Meddler:0,Underling:2,Traitor:0};
+  APP.run={leadId:'example',mode:'standard',tier:1,setId:'confirmation',setNameZh:'名單示範',
+    primeSuspects:[],boardSize:3,casesTotal:1,caseIndex:1,rep:3,maxRep:6,quirks:[],
+    chaosQuirks:[],publicUnrest:false,alwaysInPlay:[],alwaysSuspected:[],neverInPlay:[],
+    stampsHistory:[],isQuickCase:true,isDemo:true};
+  APP.game={size:3,board,suspectList:ids.slice(),visibleSuspects:ids.slice(),suspectMarks:{},
+    quirks:[],publicUnrest:false,rep:3,maxRep:6,time:0,clockOffset:0,hasClockTower:true,
+    clockSchedule:[4,10,17,22],rungHours:[],lastRingHour:-99,fearRings:0,trueRatio:ratio,displayRatio:{...ratio},
+    judgeLocked:false,jinxObscureNext:false,maidTaintQueue:0,shotInTheDarkUsed:false,
+    status:'playing',revealAll:false,lossReason:'',winSummary:null,log:[],pendingAbility:null,
+    selectedIdx:1,confirmArrestIdx:null,barkeepDrunkardCreated:false,drawDataUrl:null,boardPins:[]};
+  addLog(APP.game,'名單示範開始。輕點輪換標記，長按查看角色資料。','system');
+  addLog(APP.game,'#1 搭檔：#6 是惡棍','info');
+  APP.postStamps=null;
+  APP.toolMode='interact';
+  APP.hideAnnotations=false;
+  APP.modal=null;
+  APP.screen='game';
+  syncDrawBufferForCase(APP.game,true);
+  render();
+}
+function storageHint(){
+  try{
+    const key=STORAGE_KEY+'_check';
+    localStorage.setItem(key,'ok');
+    const valid=localStorage.getItem(key)==='ok';
+    localStorage.removeItem(key);
+    if(valid)return '本機可寫入存檔。主線會自動儲存，快速單局不會保留。請在同一個 App 或瀏覽器續玩，並保留網站資料。';
+  }catch{}
+  return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
+}
+// The local single-file edition replaces this installation code at build time.
+const offlineBuild='94d3209bd1a1';
+let offlineState='waiting';
+function offlineLabel(){
+  return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
+}
+function reportOffline(next){
+  offlineState=next;
+  document.querySelectorAll('[data-offline]').forEach(el=>el.textContent=offlineLabel());
+  const info=document.getElementById('offline-detail');
+  if(info && APP.modal?.type==='offline')info.innerHTML=offlineDetail();
+}
+function offlineDetail(){
+  const message={
+    ready:'已在本機確認遊戲程式、首頁插畫和 81 張角色圖示。出發前，請開飛行模式並關閉 Wi-Fi，再由主畫面重開遊戲一次。',
+    waiting:'正在檢查本機檔案。首次使用請保持連線，直至顯示「離線就緒」。',
+    partial:'遊戲已備妥，部分圖片尚未下載。缺少的角色圖會以表情符號代替。請連線後重新檢查。',
+    failed:'尚未確認可離線啟動。請在有網絡時由原本的 HTTPS 網址重開。若已更新網站，請先關閉舊分頁。'
+  };
+  return `<h3>${offlineLabel()}</h3><p>${message[offlineState]}</p>`;
+}
+function renderOfflineInfo(){
+  return `<section class="travel"><div id="offline-detail">${offlineDetail()}</div>
+    <p>用 Safari 開啟網站，從分享選單選「加至主畫面」。請在有網絡時，從新圖示開啟一次，讓它儲存遊戲。</p>
+    <p>${storageHint()}</p><button class="btn btn-primary btn-block" onclick="verifyFlight(true)">重新檢查</button></section>`;
+}
+function openOfflinePanel(){
+  sectionModal({type:'offline'});
+  verifyFlight(false);
+}
+let checkingFlight=false;
+async function verifyFlight(repair){
+  if(checkingFlight) return;
+  checkingFlight=true;
+  reportOffline('waiting');
+  try{
+    const sw=window.navigator.serviceWorker;
+    if(!sw || !sw.controller || !window.caches)throw Error('no controller');
+    const base=new URL('./',location.href).href;
+    const name='dupery-office:'+base+':'+offlineBuild;
+    if(!(await caches.keys()).includes(name))throw Error('version pending');
+    const cache=await caches.open(name);
+    const core=['index.html','assets/app.js','assets/symbols.js','assets/engine.js','assets/office.css'];
+    const art=['assets/office.webp', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
+    const entries=new Set((await cache.keys()).map(request=>request.url));
+    const local=file=>new URL(file,base).href;
+    const missing=core.concat(art).filter(file=>!entries.has(local(file)));
+    if(repair){
+      for(const file of missing){
+        try{
+          await cache.add(new Request(local(file),{cache:'reload'}));
+          entries.add(local(file));
+        }catch{}
+      }
+    }
+    const complete=files=>files.every(file=>entries.has(local(file)));
+    reportOffline(!complete(core)?'failed':complete(art)?'ready':'partial');
+  }catch{reportOffline('failed');}
+  finally{checkingFlight=false;}
+}
+window.addEventListener('load',async()=>{
+  const sw=window.navigator.serviceWorker;
+  if(!sw || !/^https?:$/.test(window.location.protocol)){reportOffline('failed');return;}
+  sw.addEventListener('controllerchange',()=>verifyFlight(false));
+  if(sw.controller) await verifyFlight(false);
+  const timer=setTimeout(()=>{if(offlineState==='waiting')reportOffline('failed');},22000);
+  try{
+    await sw.register('./office-worker.js',{scope:'./',updateViaCache:'none'});
+    await sw.ready;
+    await verifyFlight(false);
+  }catch{await verifyFlight(false);}
+  finally{clearTimeout(timer);}
+});

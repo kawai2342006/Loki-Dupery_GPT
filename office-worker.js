@@ -1,6 +1,6 @@
 // Scoped to the current Pages folder. Only app files listed below are served.
 const prefix='dupery-office:'+self.registration.scope+':';
-const nameOfCache=prefix+'38f9c6f3c8bf';
+const nameOfCache=prefix+'94d3209bd1a1';
 const shell=['index.html','assets/engine.js','assets/app.js','assets/symbols.js','assets/office.css'];
 const pictures=[
   "assets/badge.svg",
@@ -104,7 +104,7 @@ async function prepare(){
     }));
   }
 }
-self.addEventListener('install',event=>event.waitUntil(prepare()));
+self.addEventListener('install',event=>event.waitUntil(prepare().then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil((async()=>{
   const keys=await caches.keys();
   await Promise.all(keys.filter(key=>key.startsWith(prefix)&&key!==nameOfCache).map(key=>caches.delete(key)));
@@ -119,10 +119,8 @@ self.addEventListener('fetch',event=>{
   if(!shellURLs.has(file)&&!artURLs.has(file))return;
   event.respondWith((async()=>{
     const cache=await caches.open(nameOfCache);
-    if(artURLs.has(file)){
-      const hit=await cache.match(file);
-      if(hit)return hit;
-    }
+    const hit=await cache.match(file);
+    if(hit)return hit;
     try{
       const live=await fetch(event.request);
       if(live.ok){

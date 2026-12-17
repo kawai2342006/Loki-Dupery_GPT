@@ -1,5 +1,7 @@
 // Interface symbols. All role artwork is loaded from roles/<id>.svg.
 const strokes={
+ rows:'M4 5h16M4 12h16M4 19h16',
+ offline:'M4 14v5h16v-5M12 3v11m-5-5 5 5 5-5',
  next:'M4 12H20M14 6L20 12 14 18',back:'M20 12H4M10 6 4 12 10 18',down:'M6 9 12 15 18 9',
  close:'M6 6L18 18M6 18 18 6',check:'m4 12 5 5 11-11',more:'m9 5 7 7-7 7',
  book:'M12 6C10 4 5 4 2 5v14c3-1 8-1 10 1 2-2 7-2 10-1V5c-3-1-8-1-10 1v14M6 9h2m8 0h2',

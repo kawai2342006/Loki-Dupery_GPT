@@ -692,8 +692,8 @@ const TIER_INFO = [
 
 
 // ============================================================
-// DUPERY: THE OFFICE — Customizable Role Speech Templates (37 Roles)
-// Stored independently in localStorage so game resets keep custom lines!
+// DUPERY: THE OFFICE — Role speech templates (37 roles)
+// Legacy localStorage overrides are read-only.
 // ============================================================
 
 const SPEECH_STORAGE_KEY = 'dupery_office_v1_custom_speech';
@@ -958,9 +958,7 @@ const SPEECH_CATALOG = [
 /* __SPEECH_CATALOG_END__ */
 
 const SPEECH_DEFAULTS = {};
-const SPEECH_ROLE_SET = new Set();
 for (const entry of SPEECH_CATALOG) {
-  SPEECH_ROLE_SET.add(entry.roleId);
   for (const item of entry.items) {
     SPEECH_DEFAULTS[item.key] = item.def;
   }
@@ -987,13 +985,6 @@ function loadCustomSpeech() {
   }
 }
 
-function saveCustomSpeech() {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    localStorage.setItem(SPEECH_STORAGE_KEY, JSON.stringify(CUSTOM_SPEECH));
-  } catch { tell('無法儲存台詞，請檢查瀏覽器的儲存空間。'); }
-}
-
 function getSpeechTemplate(key) {
   if (CUSTOM_SPEECH && typeof CUSTOM_SPEECH[key] === 'string' && CUSTOM_SPEECH[key].trim() !== '') {
     return CUSTOM_SPEECH[key];
@@ -1011,32 +1002,6 @@ function getPriestLiePool() {
   const lines = raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   return lines.length > 0 ? lines : SPEECH_DEFAULTS['priest.lies'].split('\n');
 }
-
-function setCustomSpeech(key, val) {
-  if (SPEECH_DEFAULTS[key] === undefined) return;
-  const v = String(val == null ? '' : val);
-  if (v.trim() === '' || v === SPEECH_DEFAULTS[key]) {
-    delete CUSTOM_SPEECH[key];
-  } else {
-    CUSTOM_SPEECH[key] = v;
-  }
-  saveCustomSpeech();
-}
-
-function resetCustomSpeechKey(key) {
-  delete CUSTOM_SPEECH[key];
-  saveCustomSpeech();
-}
-
-function resetAllCustomSpeech() {
-  CUSTOM_SPEECH = {};
-  saveCustomSpeech();
-}
-
-function countCustomSpeech() {
-  return Object.keys(CUSTOM_SPEECH).length;
-}
-
 
 // ============================================================
 // DUPERY: THE OFFICE — Core Deduction & Roguelite Engine
@@ -2161,7 +2126,6 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   const emptyLog = actualEmptyCount > 0 ? ` · ${actualEmptyCount} 格空地` : ' · 全版滿員';
   addLog(state, `📁 第 ${run.caseIndex}/${run.casesTotal} 案展開調查（${size}×${size} · ${roleTiles.length} 名嫌疑人${emptyLog}）`, 'system');
   if (run.lastStampNotice) {
-    state.postStampNotice = run.lastStampNotice;
     addLog(state, `📩 局後選擇生效：${run.lastStampNotice}`, 'clock');
     run.lastStampNotice = null;
   }
@@ -3299,6 +3263,7 @@ function arrestTile(state, idx) {
   if (!tile || tile.type !== 'role') return { ok: false };
   if (tile.dead || tile.arrested) return { ok: false };
 
+  let penalty=null;
   const wasUninvestigated = !tile.investigated;
 
   // Scoundrel check: cannot be arrested unless last alive unarrested true evil
@@ -3313,15 +3278,15 @@ function arrestTile(state, idx) {
     state.judgeLocked = false;
     addLog(state, `🗡️ 刺客攔截了你對 #${tile.addr} 的逮捕並當場將其滅口！`, 'danger');
     if (tile.alignment === 'good') {
-      applyWrongArrestPenalty(state, tile);
-      if (state.status !== 'playing') return { ok: true };
+      penalty=applyWrongArrestPenalty(state, tile);
+      if (state.status !== 'playing') return { ok: true, penalty };
     }
     killRole(state, tile, '刺客');
     if (state.status === 'playing') {
       advanceTime(state, 1);
       checkWin(state);
     }
-    return { ok: true };
+    return { ok: true, penalty };
   }
 
   // Normal Arrest
@@ -3362,8 +3327,8 @@ function arrestTile(state, idx) {
 
   // Reputation change
   if (tile.alignment === 'good') {
-    applyWrongArrestPenalty(state, tile);
-    if (state.status !== 'playing') return { ok: true };
+    penalty=applyWrongArrestPenalty(state, tile);
+    if (state.status !== 'playing') return { ok: true, penalty };
   } else {
     // Shot in the Dark
     if (hasQuirk(state, 'Shot in the Dark') && wasUninvestigated && !state.shotInTheDarkUsed) {
@@ -3385,7 +3350,7 @@ function arrestTile(state, idx) {
   // Advance 1 hour (Note: Milkman turns evil at 24h BEFORE case ends, matching Wiki Trivia!)
   advanceTime(state, 1);
   if (state.status === 'playing') checkWin(state);
-  return { ok: true };
+  return { ok: true, penalty };
 }
 
 function applyWrongArrestPenalty(state, tile) {
@@ -3395,11 +3360,13 @@ function applyWrongArrestPenalty(state, tile) {
   if (tile.realRole === 'Youngster' && !isActingLying(tile)) loss *= 2;
   if (isTraitorActive(state, 'Critic')) loss *= 2;
 
+  const before=state.rep, hidden=isTraitorActive(state, "Smoker") && !state.revealAll;
   state.rep = Math.max(0, state.rep - loss);
   addLog(state, `⚠️ 誤捕善良角色 #${tile.addr}！聲望 -${loss}！`, 'danger');
   if (state.rep <= 0) {
     triggerLoss(state, `誤捕了善良的 #${tile.addr}（${getRoleZh(tile.realRole)}），你的聲望歸零而被解職！`);
   }
+  return {addr:tile.addr,before,after:state.rep,max:state.maxRep,hidden};
 }
 
 // ============================================================
