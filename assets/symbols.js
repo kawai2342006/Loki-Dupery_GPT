@@ -72,33 +72,29 @@ function visualArt(vis){
   return icon(type || 'door');
 }
 
-// The two halves meet at the brass lock. All motion is clipped to the header.
-function arrestChainsArt(){
-  const link=x=>`<g transform="translate(${x} 13)" stroke-linejoin="round">
-    <rect x="-11" y="-6.6" width="22" height="13.2" rx="6" fill="#10171e" stroke="#080f14" stroke-width="3"/>
-    <rect x="-9.8" y="-5.3" width="19.6" height="10.6" rx="4.7" fill="none" stroke="#91aabd" stroke-width="3.9"/>
-    <path d="M-9.6-1Q-9.3-5.9-5-5.9H5Q9-5.9 9.6-2" stroke="#f1f8fa" stroke-width="1.65" stroke-linecap="round" fill="none"/>
-    <path d="M-6 5.8H6" stroke="#617a90" stroke-width="1.3"/>
+// A single noninteractive grille. Text and action buttons sit above it.
+function jailBarsArt(){
+  const posts=[10,30,50,70,90];
+  const post=x=>`<g transform="translate(${x} 0)">
+    <path d="M2 0V100" stroke="#0a1b27" stroke-width="5" opacity=".11"/>
+    <path d="M0 0V100" stroke="#142839" stroke-width="5" opacity=".41"/>
+    <path d="M-1 0V100" stroke="#f3fbff" stroke-width="1.15" opacity=".58"/>
+    <path d="M1.6 0V100" stroke="#0a141f" stroke-width="1" opacity=".27"/>
   </g>`;
-  const joint=x=>`<g transform="translate(${x} 13)">
-    <rect x="-8" y="-2.9" width="16" height="5.8" rx="2.7" fill="#7990a1" stroke="#101923" stroke-width="1.7"/>
-    <path d="M-5-1H5" stroke="#e4f4ff" stroke-width="1.6" stroke-linecap="round"/>
+  const rail=y=>`<g transform="translate(0 ${y})">
+    <rect width="100" height="4.2" fill="#263c4b" opacity=".78"/>
+    <path d="M0 .6H100" stroke="#c6d7e2" stroke-width=".8"/>
+    <path d="M0 3.8H100" stroke="#152330" stroke-width=".8"/>
+    ${posts.map(x=>`<circle cx="${x}" cy="2.3" r="1.38" fill="#152633"/><circle cx="${x}" cy="2" r="1.04" fill="#c6d0d7"/>`).join('')}
   </g>`;
-  const side=link(8)+link(34)+joint(21)+joint(47);
-  return `<span class="tile-seal seal-chains" aria-hidden="true">
-    <svg viewBox="0 0 108 26" preserveAspectRatio="xMidYMid slice">
-      <g class="chain-a">${side}</g>
-      <g class="chain-b"><g transform="translate(108) scale(-1 1)">${side}</g></g>
-      <g class="brass-lock">
-        <path d="M47 13V9a7 7 0 0114 0v4" fill="none" stroke="#1b1008" stroke-width="6"/>
-        <path d="M47 13V9a7 7 0 0114 0v4" fill="none" stroke="#ffe1a0" stroke-width="3.3"/>
-        <rect x="42.5" y="9.4" width="23" height="15.5" rx="3" stroke="#160f0b" stroke-width="2" fill="#bd732a"/>
-        <rect x="43.5" y="10" width="21" height="12.8" rx="2" fill="#ffc560"/>
-        <path d="M45 11H63M45 13V20" stroke="#fff0b8" stroke-width="1.8" stroke-linecap="round"/>
-        <path fill="#412919" d="M52.6 17.5a2.9 2.9 0 113 0l1.1 4h-5.1Z"/>
-      </g>
-    </svg></span>`;
+  return `<span class="tile-seal jail-bars" aria-hidden="true"><svg viewBox="0 0 100 100" preserveAspectRatio="none">
+    ${posts.map(post).join('')}
+    <path d="M0 0V100M100 0V100" stroke="#344653" stroke-width="4" opacity=".55"/>
+    <rect x="2" y="2.9" width="96" height="47.1" fill="#f1f5f9" opacity=".37"/>
+    ${rail(-1.3)}${rail(50)}${rail(96)}
+  </svg></span>`;
 }
+
 
 // Local SVG artwork, with its origin at the grip and the anvil at y=76.
 // No fragment IDs: two identical blood traces can be drawn without a clue.

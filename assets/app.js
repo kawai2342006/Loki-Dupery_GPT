@@ -1389,11 +1389,20 @@ function commitArrest(){
   if(result.penalty) showMisArrest(result.penalty);
 }
 
+// The card and inspector share the same gate. A direct arrest can expose
+// a genuine skill, but must never disclose a hidden cover identity.
+function canUseRoleAbility(g,tile){
+  if(!g || g.status!=='playing' || g.revealAll || tile?.type!=='role' ||
+     tile.dead || tile.abilityUsed || !isAbilityRoleId(tile.shownRole)) return false;
+  return tile.investigated || (tile.arrested && tile.revealed &&
+    !tile.fakeRevealRole && tile.shownRole===tile.realRole);
+}
+
 function onCardAbilityClick(event, idx) {
   const g = APP.game;
   if (!g || g.status !== 'playing' || g.pendingAbility || APP.toolMode !== 'interact' || APP.modal) return;
   const tile = g.board[idx];
-  if (!tile || tile.type !== 'role' || !tile.investigated || tile.dead || tile.arrested || tile.abilityUsed || !isAbilityRoleId(tile.shownRole) || g.revealAll) return;
+  if (!canUseRoleAbility(g,tile)) return;
   if (event) event.stopPropagation();
   g.selectedIdx = idx;
   g.confirmArrestIdx = null;
@@ -1404,8 +1413,9 @@ function onTriggerAbility() {
   const g = APP.game;
   if (!g || g.selectedIdx === null || g.status !== 'playing') return;
   const actor = g.board[g.selectedIdx];
+  if (g.pendingAbility || !canUseRoleAbility(g,actor)) return;
   const cfg = getAbilityConfig(actor);
-  if (!cfg || actor.abilityUsed || actor.dead) return;
+  if (!cfg) return;
   g.confirmArrestIdx = null;
   SFX.ability();
 
@@ -2220,16 +2230,12 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   if(tile.arrested){ classes.push('arrested'); if(!truthMode && _justArrested.has(tile.idx)) classes.push('just-arrested'); }
   if(vis.flipped) classes.push(vis.flipDir==='evil'?'flip-evil':'flip-good');
   const addr=isLoc?'':`#${tile.addr}`;
-  const action=!tile.dead&&tile.investigated&&isAbilityRoleId(tile.shownRole)&&!tile.abilityUsed&&!g.revealAll;
-  const canCardAbility=g.status==='playing'&&!g.pendingAbility&&APP.toolMode==='interact'&&!tile.arrested&&action;
-  const status=truthMode?'':action&&!tile.arrested?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':'';
+  const action=canUseRoleAbility(g,tile);
+  const canCardAbility=action&&!g.pendingAbility&&APP.toolMode==='interact';
+  const status=truthMode?'':action?'bolt':tile.attemptedLocked&&vis.isDoor&&!tile.dead&&!tile.arrested?'lock':'';
   const seal=!truthMode&&tile.dead?killShotArt():'';
-  const chains=!truthMode&&tile.arrested&&!tile.dead?arrestChainsArt():'';
-  if(chains){
-    classes.push('in-custody');
-    if(!vis.isDoor && tile.note)classes.push('with-note');
-    if(!vis.isDoor && tile.pin)classes.push('with-pin');
-  }
+  const bars=!truthMode&&tile.arrested&&!tile.dead?jailBarsArt():'';
+  if(bars)classes.push('in-custody');
   const truthMarks=truthMode?renderTruthMarks(tile):'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
@@ -2278,7 +2284,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const condition=(tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'')+(truthMode&&tile.tainted?' 被玷汙':'')+(truthMode&&tile.obscured?' 被遮蔽':'');
   const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
   return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
-    ${face}${seal}${chains}${truthMarks}${badge}
+    ${face}${seal}${bars}${truthMarks}${badge}
     ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
@@ -2459,7 +2465,7 @@ function renderInspector(g, tile) {
   const vis = getTileVisual(g, tile);
   const canInvestigate = g.status === 'playing' && !tile.investigated && !tile.dead && !tile.arrested;
   const canArrest = g.status === 'playing' && !tile.dead && !tile.arrested;
-  const canAbility = g.status === 'playing' && tile.investigated && !tile.dead && isAbilityRoleId(tile.shownRole) && !tile.abilityUsed && !g.revealAll;
+  const canAbility = canUseRoleAbility(g,tile);
   const isConfirming = g.confirmArrestIdx === tile.idx;
 
   const statusTags = [];
@@ -3090,7 +3096,7 @@ function renderModal() {
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
           • <b>調查（+2h）：</b>先選中門牌，再快速連敲兩下調查。亦可按「調查」。<br>
-          • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。<br>
+          • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
           • <b>逮捕（+1h）：</b>選中角色卡後（未調查或已調查皆可），長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
@@ -3279,7 +3285,7 @@ function startRosterDemo(court=false){
     }),{idx:7,type:'empty'},{idx:8,type:'location',locType:'Clock Tower',shownLocType:'Clock Tower'}];
   pushAnnouncement(board[1],'#6 是惡棍',0,[6],'#6 是惡棍',false);
   if(court){
-    Object.assign(board[2],{investigated:true,investigatedAt:2});
+    Object.assign(board[2],{investigated:true,investigatedAt:2,revealed:true,arrested:true});
     Object.assign(board[3],{investigated:true,investigatedAt:4,revealed:true,arrested:true});
     pushAnnouncement(board[3],'我是牧師。',4,[],'我是牧師。',false);
     Object.assign(board[5],{shownRole:'Reporter',pretends:true});
@@ -3298,7 +3304,7 @@ function startRosterDemo(court=false){
     selectedIdx:1,confirmArrestIdx:null,barkeepDrunkardCreated:false,drawDataUrl:null,boardPins:[]};
   if(court){
     Object.assign(APP.game,{courtDemo:true,judgeLocked:true,time:11,clockSchedule:[4,9,17,22],rungHours:[4,9],lastRingHour:9});
-    addLog(APP.game,'法官開庭示範。#2 裁縫暫無口供，#3 牧師已被逮捕。再逮捕一人即可解除封鎖。','system');
+    addLog(APP.game,'法官開庭示範。#2 裁縫和 #3 牧師已被逮捕。點裁縫右上角的閃電仍可發動技能。再逮捕一人即可解除封鎖。','system');
   }else{
     addLog(APP.game,'名單示範開始。輕點輪換標記，長按查看角色資料。','system');
   }
@@ -3322,7 +3328,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='371c64de98fd';
+const offlineBuild='00bc40410da5';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

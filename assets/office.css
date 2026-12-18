@@ -1564,52 +1564,43 @@ input.codex-search,select.codex-search{font-size:16px}
  .tile.location .ring-sign{width:35%;border-width:1.5px}
 }
 
-/* Arrest header & assassinated gunshot splatter overlays */
+/* Custody grille & assassinated gunshot splatter overlays */
 .file-symbol{position:relative}
 .file-name{position:relative;z-index:2}
 .tile-seal{position:absolute;inset:0;z-index:4;pointer-events:none;display:block}
 .tile-seal>svg{width:100%;height:100%;display:block;overflow:visible}
-/* Align every role in the same row whether or not there is testimony.
-   The top 18% stays separate from both the profile and the text. */
-.tile.in-custody::after{
-  content:"";position:absolute;inset:0 0 auto;height:18%;pointer-events:none;z-index:2;
-  background:linear-gradient(175deg,#334555,#152431 55%,#0b151f);
-  box-shadow:inset 0 -1px #bf8a48;
+/* The bars move behind the label, testimony and touch targets. */
+.tile.file-card.in-custody,.tile.door.in-custody{
+  background:linear-gradient(150deg,#f1f4f6,#d9dfe4 52%,#bec8d0);
 }
-.tile.in-custody .t-addr{
-  z-index:5;top:9%;left:4%;line-height:1;transform:translateY(-50%);
-  color:#ffdf9a;font-size:min(14.3cqw,clamp(7px,12.5cqw,18px));letter-spacing:-.025em;
+.tile.in-custody:not(.selected):not(.highlighted):not(.target-valid):not(.target-picked){
+  border-color:#7e95a5;
 }
-.tile.in-custody .seal-chains{
-  inset:0 0 auto 31%;height:18%;overflow:hidden;
+.tile.in-custody .jail-bars{z-index:0;pointer-events:none;overflow:hidden}
+.tile.in-custody .jail-bars *{pointer-events:none}
+.tile.in-custody.cls-bg-Innocent{--script:#07547b}
+.tile.in-custody .file-name,.tile.in-custody .t-addr{
+  text-shadow:0 1px 1px #f7fdff,0 0 3px #eff6fa;
 }
-.tile.in-custody .seal-chains>svg{overflow:hidden}
-.tile.in-custody .note-flag,.tile.in-custody .t-pin{
-  top:9%;transform:translateY(-50%);left:31%;right:auto;bottom:auto;
-  z-index:5;width:10%;height:auto;aspect-ratio:1;padding:0;
+.tile.in-custody .t-addr,.tile.in-custody .note-flag,.tile.in-custody.obscured .file-name{color:#132a3a}
+.tile.in-custody .file-quote{
+  background:#f8fbff99;color:#172432;border-color:transparent;
+  text-shadow:0 1px 1px #fff;
 }
-.tile.in-custody .note-flag{color:#fff0ca;background:transparent}
-.tile.in-custody .note-flag .ic{width:100%;height:100%}
-.tile.in-custody .t-pin{border-color:#cddce7b0}
-.tile.in-custody.with-note .seal-chains,.tile.in-custody.with-pin .seal-chains{left:44%}
-.tile.in-custody.with-note.with-pin .note-flag{left:43%}
-.tile.in-custody.with-note.with-pin .seal-chains{left:56%}
-/* A covered identity keeps the number on the door plate. */
-.tile.door.in-custody .seal-chains{left:15%;right:15%}
-.tile.door.in-custody .t-pin{left:3%}
-.tile.door.in-custody .note-flag{left:auto;right:3%}
-
+.tile.in-custody.obscured .file-quote{background:#172733bb;color:#fff;text-shadow:none}
+.tile.in-custody .t-badge.bolt{z-index:5}
+.tile.door.in-custody .door-face{background:#b1bec899;box-shadow:inset 0 0 0 1px #8b9da6}
+.tile.door.in-custody .door-plate,.tile.door.in-custody .door-label{z-index:1}
 @media(prefers-reduced-motion:no-preference){
-  .tile.just-arrested .brass-lock{
-    transform-box:fill-box;transform-origin:50% 50%;
-    animation:lock-click .23s .19s cubic-bezier(.15,.9,.25,1.08) both;
-  }
-  @keyframes lock-click{
-    0%{opacity:0;transform:translateY(-36%) scale(.76)}
-    62%{opacity:1;transform:translateY(4%) scale(1.05)}
-    100%{opacity:1;transform:none}
+  .tile.just-arrested .jail-bars{animation:grille-drop .38s ease-out both}
+  @keyframes grille-drop{
+    0%{transform:translateY(-100%);animation-timing-function:ease-in}
+    63%{transform:translateY(0)}
+    80%{transform:translateY(-5%)}
+    100%{transform:translateY(0)}
   }
 }
+
 
 /* Court in session. The moving emblem stays above the location caption. */
 .banner.banner-judge{
@@ -1633,15 +1624,11 @@ input.codex-search,select.codex-search{font-size:16px}
 .tile.dead .door-label{z-index:6}
 @media(prefers-reduced-motion:no-preference){
  .tile.just-arrested{animation:arrest-thud .3s cubic-bezier(.2,.85,.35,1.15)}
- .tile.just-arrested .chain-a{transform-box:view-box;transform-origin:50% 50%;animation:chain-slam-a .22s cubic-bezier(.15,.9,.25,1.08) both}
- .tile.just-arrested .chain-b{transform-box:view-box;transform-origin:50% 50%;animation:chain-slam-b .24s .09s cubic-bezier(.15,.9,.25,1.08) both}
  .tile.just-killed{animation:shot-recoil .28s ease-out}
  .tile.just-killed .shot-hole{transform-box:view-box;transform-origin:42% 42%;animation:shot-punch .16s cubic-bezier(.15,1,.3,1.15) both}
  .tile.just-killed .shot-blood{transform-box:view-box;transform-origin:42% 42%;animation:blood-burst .22s .03s cubic-bezier(.1,.9,.25,1.05) both}
  .tile.just-killed .shot-drip{transform-box:view-box;transform-origin:42% 52%;animation:blood-drip .42s .12s cubic-bezier(.2,.8,.3,1) both}
  @keyframes arrest-thud{0%{transform:scale(1)}38%{transform:scale(.94)}72%{transform:scale(1.025)}100%{transform:scale(1)}}
- @keyframes chain-slam-a{0%{opacity:0;transform:translateX(-45%)}75%{opacity:1}100%{transform:translateX(0)}}
- @keyframes chain-slam-b{0%{opacity:0;transform:translateX(45%)}75%{opacity:1}100%{transform:translateX(0)}}
  @keyframes shot-recoil{0%{transform:scale(1)}22%{transform:scale(.94) rotate(-2deg)}52%{transform:scale(1.02) rotate(1.2deg)}100%{transform:none}}
  @keyframes shot-punch{0%{opacity:0;transform:scale(.15)}65%{opacity:1;transform:scale(1.14)}100%{opacity:1;transform:scale(1)}}
  @keyframes blood-burst{0%{opacity:0;transform:scale(.22)}68%{opacity:1;transform:scale(1.07)}100%{opacity:1;transform:scale(1)}}
