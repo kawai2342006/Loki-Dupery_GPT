@@ -297,6 +297,7 @@ function render(){
   if(window.scrollY!==y) window.scrollTo(0,y);
   if(APP.screen==='game'&&APP.game){
     attachBoardOverlay();
+    if(APP.modal?.type==='time_picker') attachTimePicker();
     // Keep the chosen address and actions together on short portrait displays.
     if(same&&!sameTile&&!APP.modal&&!hadModal&&!(APP.game.status==="playing"&&!APP.game.pendingAbility&&APP.game.board[APP.game.selectedIdx]?.type==="role")&&matchMedia('(orientation:portrait)').matches){
       const actions=root.querySelector('.banner-ability,.outcome,.insp-actions,.insp-head');
@@ -315,8 +316,8 @@ document.addEventListener('keydown',e=>{
     else if(APP.screen==='leads')goHome();
   }else if((e.key==='Enter'||e.key===' ')&&e.target.matches('.stamp-card[role="button"]')){
     e.preventDefault(); e.target.click();
-  }else if(e.key==='Enter'&&e.target.matches('.note-input')){
-    e.target.blur();
+  }else if(e.key==='Enter'&&APP.modal?.type==='time_picker'&&!e.target.closest?.('button')){
+    e.preventDefault(); confirmTimePicker();
   }
 });
 
@@ -1168,10 +1169,24 @@ function toggleSound(inTools = false) {
 }
 
 // ============================================================
+// Prevent accidental text selection or native image-lift/drag during long-press gestures.
+function clearTextSelection(){
+  try{ window.getSelection?.()?.removeAllRanges?.(); }catch{}
+}
+document.addEventListener('selectstart',e=>{
+  if(!e.target?.closest?.('input,textarea,[contenteditable="true"]')) e.preventDefault();
+},true);
+document.addEventListener('dragstart',e=>{
+  e.preventDefault();
+},true);
+document.addEventListener('contextmenu',e=>{
+  if(e.target?.closest?.('.tile,[data-card-index],[data-suspect],.board-stage,.wheel-drum')) e.preventDefault();
+},true);
+
 // Only a fresh pointerdown on an already selected role can start a gesture.
 const cardGesture=(()=>{
   const GAP=360, HOLD=2000, HOLD_ARM=280;
-  let press=null, first=null, consumed=false;
+  let press=null, first=null, consumedUntil=0;
   const find=e=>e.target.closest?.('[data-card-index]');
   function eligible(button){
     const g=APP.game;
@@ -1199,8 +1214,11 @@ const cardGesture=(()=>{
     press.hint?.remove();
     press=null;
   }
+  function markConsumed(){
+    consumedUntil=performance.now()+450;
+  }
   function cancel(){
-    if(press)consumed=true;
+    if(press)markConsumed();
     stop();clearFirst();
   }
   function valid(p){
@@ -1214,16 +1232,17 @@ const cardGesture=(()=>{
   }
   function finish(p){
     if(!valid(p))return cancel();
-    consumed=true;
+    markConsumed();
     stop();clearFirst();
     commitArrest();
   }
   function begin(e){
     if(press || e.isPrimary===false){cancel();return;}
-    consumed=false;
+    consumedUntil=0;
     if(e.target.closest?.('[data-ability-trigger]')){clearFirst();return;}
     const button=find(e),mode=eligible(button);
     if(!mode || e.button!==0){clearFirst();return;}
+    clearTextSelection();
     const now=performance.now();
     const second=mode==='both' && first?.button===button && first.kind===e.pointerType && now-first.time<=GAP;
     clearFirst();
@@ -1255,7 +1274,7 @@ const cardGesture=(()=>{
     if(!valid(p)||!inside(p,e))return cancel();
     const now=performance.now(),duration=now-p.start;
     if(duration>=HOLD)return finish(p);
-    consumed=true;
+    markConsumed();
     stop();
     if(p.mode!=='both'||duration>=HOLD_ARM){
       if(p.game.confirmArrestIdx!=null)onTileClick(p.tile.idx);
@@ -1267,6 +1286,15 @@ const cardGesture=(()=>{
     first={button:p.button,time:now,kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
   }
   document.addEventListener('pointerdown',begin,true);
+  // Prevent iOS Safari native touch-callout / image-lift / text-selection while holding a selected card.
+  document.addEventListener('touchstart',e=>{
+    if(e.touches.length!==1 || e.target.closest?.('[data-ability-trigger]'))return;
+    const button=find(e);
+    if(eligible(button)){
+      clearTextSelection();
+      e.preventDefault();
+    }
+  },{passive:false,capture:true});
   document.addEventListener('pointermove',e=>{
     if(press && press.id===e.pointerId && !inside(press,e))cancel();
   },true);
@@ -1274,11 +1302,10 @@ const cardGesture=(()=>{
   document.addEventListener('pointerout',e=>{
     if(press && e.pointerId===press.id && !press.button.contains(e.relatedTarget))cancel();
   },true);
-  document.addEventListener('contextmenu',e=>{if(find(e))e.preventDefault();},true);
   // Ignore the compatibility click even if completing the action replaced the tile.
   document.addEventListener('click',e=>{
-    if(consumed && e.detail!==0){
-      consumed=false;e.preventDefault();e.stopImmediatePropagation();
+    if(consumedUntil && performance.now()<=consumedUntil && e.detail!==0){
+      consumedUntil=0;e.preventDefault();e.stopImmediatePropagation();
     }
   },true);
   for(const event of ['pointercancel','scroll','visibilitychange','keydown'])
@@ -1473,13 +1500,163 @@ function toggleTileLie() {
   render();
 }
 
-function setTileNote(val) {
+const TIME_WHEEL_ITEM_H = 40;
+
+function getTimePickerDigits() {
+  const mod = APP.modal;
+  if (!mod || mod.type !== 'time_picker') return { tens: 0, ones: 0 };
+  let tens = Number(mod.tens) || 0;
+  let ones = Number(mod.ones) || 0;
+  const tEl = document.getElementById('time-wheel-tens');
+  const oEl = document.getElementById('time-wheel-ones');
+  if (tEl) tens = Math.max(0, Math.min(9, Math.round(tEl.scrollTop / TIME_WHEEL_ITEM_H)));
+  if (oEl) ones = Math.max(0, Math.min(9, Math.round(oEl.scrollTop / TIME_WHEEL_ITEM_H)));
+  return { tens, ones };
+}
+
+function openTimePicker(idx) {
+  const g = APP.game;
+  if (!g) return;
+  const t = g.board[idx];
+  if (!t || (t.type !== 'role' && t.type !== 'location')) return;
+  const hasExisting = t.timeMark != null && t.timeMark !== '';
+  const parsed = hasExisting ? parseInt(t.timeMark, 10) : getDisplayedClock(g);
+  const clamped = Math.max(0, Math.min(99, Number.isFinite(parsed) ? parsed : 0));
+  APP.modal = {
+    type: 'time_picker',
+    tileIdx: idx,
+    tens: Math.floor(clamped / 10),
+    ones: clamped % 10,
+  };
+  render();
+}
+
+function confirmTimePicker() {
+  const g = APP.game, mod = APP.modal;
+  if (!g || mod?.type !== 'time_picker') return;
+  const t = g.board[mod.tileIdx];
+  if (!t || (t.type !== 'role' && t.type !== 'location')) { closeModal(); return; }
+  const { tens, ones } = getTimePickerDigits();
+  t.timeMark = String(tens * 10 + ones);
+  APP.modal = null;
+  saveMeta();
+  render();
+}
+
+function clearTileTimeMark(idx = null) {
+  const g = APP.game;
+  if (!g) return;
+  const targetIdx = idx != null ? idx : g.selectedIdx;
+  const t = targetIdx != null ? g.board[targetIdx] : null;
+  if (!t || (t.type !== 'role' && t.type !== 'location')) return;
+  t.timeMark = null;
+  if (APP.modal?.type === 'time_picker') APP.modal = null;
+  saveMeta();
+  render();
+}
+
+function setTileNowTime() {
   const g = APP.game;
   if (!g || g.selectedIdx === null) return;
   const t = g.board[g.selectedIdx];
-  if (!t || t.type !== 'role') return;
-  t.note = val.slice(0, 60);
+  if (!t || (t.type !== 'role' && t.type !== 'location')) return;
+  const nowStr = String(getDisplayedClock(g));
+  t.timeMark = (String(t.timeMark ?? '') === nowStr) ? null : nowStr;
   saveMeta();
+  render();
+}
+
+function attachTimePicker() {
+  const mod = APP.modal;
+  if (!mod || mod.type !== 'time_picker') return;
+  const preview = document.getElementById('time-picker-preview');
+  const updatePreview = () => {
+    if (preview) preview.textContent = String((mod.tens || 0) * 10 + (mod.ones || 0));
+  };
+  const bindDrum = (id, key) => {
+    const drum = document.getElementById(id);
+    if (!drum) return;
+    const items = Array.from(drum.querySelectorAll('.wheel-item'));
+    const sync = () => {
+      const d = Math.max(0, Math.min(9, Math.round(drum.scrollTop / TIME_WHEEL_ITEM_H)));
+      mod[key] = d;
+      drum.setAttribute('aria-valuenow', String(d));
+      items.forEach((el, i) => el.classList.toggle('is-active', i === d));
+      updatePreview();
+    };
+    const scrollToDigit = (d, smooth = true) => {
+      const clamped = Math.max(0, Math.min(9, d));
+      if (smooth && drum.scrollTo) drum.scrollTo({ top: clamped * TIME_WHEEL_ITEM_H, behavior: 'smooth' });
+      else drum.scrollTop = clamped * TIME_WHEEL_ITEM_H;
+      mod[key] = clamped;
+      drum.setAttribute('aria-valuenow', String(clamped));
+      items.forEach((el, i) => el.classList.toggle('is-active', i === clamped));
+      updatePreview();
+    };
+
+    // Initial position without animation jump
+    drum.scrollTop = (Number(mod[key]) || 0) * TIME_WHEEL_ITEM_H;
+    sync();
+
+    drum.addEventListener('scroll', sync, { passive: true });
+
+    // Support mouse drag up/down on desktop alongside native touch scroll on mobile
+    let drag = null;
+    let suppressClick = false;
+    drum.addEventListener('pointerdown', e => {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      clearTextSelection();
+      drag = { id: e.pointerId, startY: e.clientY, startTop: drum.scrollTop, moved: false };
+      drum.classList.add('dragging');
+      try { drum.setPointerCapture(e.pointerId); } catch {}
+      e.preventDefault();
+    });
+    drum.addEventListener('pointermove', e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const dy = e.clientY - drag.startY;
+      if (Math.abs(dy) > 4) drag.moved = true;
+      drum.scrollTop = Math.max(0, Math.min(9 * TIME_WHEEL_ITEM_H, drag.startTop - dy));
+      sync();
+    });
+    const endDrag = e => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasMoved = drag.moved;
+      drag = null;
+      drum.classList.remove('dragging');
+      try { drum.releasePointerCapture(e.pointerId); } catch {}
+      if (wasMoved) {
+        suppressClick = true;
+        setTimeout(() => { suppressClick = false; }, 120);
+        const d = Math.max(0, Math.min(9, Math.round(drum.scrollTop / TIME_WHEEL_ITEM_H)));
+        scrollToDigit(d, true);
+      } else {
+        const hit = document.elementFromPoint(e.clientX, e.clientY)?.closest?.('.wheel-item');
+        if (hit && drum.contains(hit)) {
+          suppressClick = true;
+          setTimeout(() => { suppressClick = false; }, 120);
+          scrollToDigit(Number(hit.dataset.digit), true);
+        }
+      }
+    };
+    drum.addEventListener('pointerup', endDrag);
+    drum.addEventListener('pointercancel', endDrag);
+
+    drum.addEventListener('click', e => {
+      if (suppressClick) return;
+      const item = e.target.closest?.('.wheel-item');
+      if (item && drum.contains(item)) scrollToDigit(Number(item.dataset.digit), true);
+    });
+
+    drum.addEventListener('keydown', e => {
+      const cur = Math.max(0, Math.min(9, Math.round(drum.scrollTop / TIME_WHEEL_ITEM_H)));
+      if (e.key === 'ArrowUp') { e.preventDefault(); scrollToDigit(cur - 1, true); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); scrollToDigit(cur + 1, true); }
+      else if (e.key === 'Home') { e.preventDefault(); scrollToDigit(0, true); }
+      else if (e.key === 'End') { e.preventDefault(); scrollToDigit(9, true); }
+    });
+  };
+  bindDrum('time-wheel-tens', 'tens');
+  bindDrum('time-wheel-ones', 'ones');
 }
 
 const SUSPECT_TAGS = ['', '×', '✓', '?'];
@@ -1557,9 +1734,11 @@ function renderSuspectsDrawer(g) {
     ignored=null; held=false;
     const button=find(e);
     if(!button || e.button!==0) return;
+    clearTextSelection();
     press={button,id:e.pointerId,x:e.clientX,y:e.clientY};
     press.timer=setTimeout(()=>{
       if(!press || press.button!==button || !button.isConnected) return;
+      clearTextSelection();
       end(true); held=true;
       openRoleModal(button.dataset.suspect);
     },450);
@@ -2077,7 +2256,7 @@ function renderGame(){
       </div>
       <nav class="utils">
         <button class="shortcut roster-toggle" onclick="APP.modal={type:'suspects'};render()" aria-label="嫌疑名單">${icon('people')}<span>名單</span></button>
-        <button class="shortcut" onclick="openLogModal()" aria-label="案件日誌" title="日誌、口供與備忘">${icon('log')}<span>日誌</span></button>
+        <button class="shortcut" onclick="openLogModal()" aria-label="案件日誌" title="日誌、口供與標記">${icon('log')}<span>日誌</span></button>
         <button class="shortcut" onclick="openQuirksModal()" aria-label="生效詞條與印章" title="生效詞條與印章">${icon('bolt')}<span>詞條</span>${activeQuirkCount?`<i>${activeQuirkCount}</i>`:''}</button>
         <button class="shortcut" onclick="openCodex()" aria-label="角色圖鑑" title="角色圖鑑">${icon('book')}<span>圖鑑</span></button>
       </nav>
@@ -2239,7 +2418,9 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const truthMarks=truthMode?renderTruthMarks(tile):'';
   const mark=tile.pin&&!g.revealAll?`<i class="t-pin pin-${tile.pin}"></i>`:'';
   const lie=tile.markLie&&!g.revealAll?' mark-lie':'';
-  const note=tile.note&&!g.revealAll?`<i class="note-flag">${icon('note')}</i>`:'';
+  const timeVal=tile.timeMark!=null&&tile.timeMark!==''&&!g.revealAll?String(tile.timeMark):'';
+  if(timeVal) classes.push('has-time-mark');
+  const timeBadge=timeVal?`<span class="t-time-mark" aria-hidden="true">${esc(timeVal)}</span>`:'';
   const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
   const obscured=tile.obscured&&!g.revealAll;
   const rawMini=!truthMode && statement && !tile.dead ? statement.text.trim() : '';
@@ -2249,7 +2430,7 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
-      ${vis.name!=='未調查'||(tile.note&&!g.revealAll)?`<span class="door-label">${esc(vis.name!=='未調查'?vis.name:tile.note)}</span>`:''}`;
+      ${vis.name!=='未調查'?`<span class="door-label">${esc(vis.name)}</span>`:''}`;
   }else if(isLoc){
     const ringing=vis.cls.includes('ringing');
     face=`${visualArt(vis)}<span class="t-name">${esc(vis.name)}</span>${ringing?`<span class="ring-tag">響鐘中</span><span class="ring-sign" aria-hidden="true">${icon('bell')}</span>`:''}`;
@@ -2283,9 +2464,9 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const spoken=!vis.isDoor&&!isLoc&&mini?'，'+esc(mini):'';
   const condition=(tile.dead?' 已死亡':tile.arrested?' 已逮捕':vis.cls?.includes('ringing')?' 響鐘中':'')+(truthMode&&tile.tainted?' 被玷汙':'')+(truthMode&&tile.obscured?' 被遮蔽':'');
   const ariaName=vis.obscured?'模糊身份 ??????':vis.name;
-  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
+  return `<button class="${classes.join(' ')}" aria-label="${addr} ${esc(ariaName)}${action?' 有技能':''}${lie?' 標記說謊':''}${timeVal?' 標記時間 '+esc(timeVal):''}${condition}${spoken}" aria-pressed="${Boolean(pa?picked:selected)}" ${isLoc?'':`data-card-index="${tile.idx}"`} onclick="onTileClick(${tile.idx})" >
     ${face}${seal}${bars}${truthMarks}${badge}
-    ${mark}${note}${picked?`<i class="picked">${icon('check')}</i>`:''}
+    ${mark}${timeBadge}${picked?`<i class="picked">${icon('check')}</i>`:''}
   </button>`;
 }
 
@@ -2420,6 +2601,58 @@ function renderToolkitBar(g) {
   `;
 }
 
+function renderTimeMarkControls(g, tile) {
+  const hasTime = tile.timeMark != null && tile.timeMark !== '';
+  const nowStr = String(getDisplayedClock(g));
+  const isNowActive = hasTime && String(tile.timeMark) === nowStr;
+  return `<div class="pin-time-btns${hasTime ? ' has-clear' : ''}">
+    <button class="pin-choice pin-time-btn ${hasTime ? 'active' : ''}" onclick="openTimePicker(${tile.idx})" aria-label="設定時間標記">
+      <i class="pin-cyan"></i>時間${hasTime ? ` <b class="mono">${esc(tile.timeMark)}</b>` : ''}
+    </button>
+    <button class="pin-choice pin-now-btn ${isNowActive ? 'active' : ''}" aria-pressed="${isNowActive}" onclick="setTileNowTime()" aria-label="以現時時間 ${nowStr} 標記">
+      <i class="pin-cyan"></i>現時<small class="mono">${esc(nowStr)}</small>
+    </button>
+    ${hasTime ? `<button class="pin-choice pin-time-clear" onclick="clearTileTimeMark(${tile.idx})" aria-label="清除時間標記" title="清除時間標記">${icon('close')}</button>` : ''}
+  </div>`;
+}
+
+function renderTimePickerBody(g, mod) {
+  const tile = g.board[mod.tileIdx];
+  const hasExisting = tile && tile.timeMark != null && tile.timeMark !== '';
+  const curVal = (Number(mod.tens) || 0) * 10 + (Number(mod.ones) || 0);
+  const digits = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+  const renderDrum = (id, label, active) => `
+    <div class="wheel-col">
+      <div class="wheel-label">${label}</div>
+      <div class="wheel-frame">
+        <div class="wheel-drum" id="${id}" role="spinbutton" tabindex="0" aria-label="${label}" aria-valuemin="0" aria-valuemax="9" aria-valuenow="${active}">
+          <div class="wheel-spacer" aria-hidden="true"></div>
+          ${digits.map(d => `<div class="wheel-item${d === active ? ' is-active' : ''}" data-digit="${d}">${d}</div>`).join('')}
+          <div class="wheel-spacer" aria-hidden="true"></div>
+        </div>
+      </div>
+    </div>
+  `;
+  return `
+    <div class="time-picker">
+      <div class="time-picker-head">
+        <span class="dim">上下滑動選擇數字</span>
+        <span class="time-picker-preview" id="time-picker-preview">${curVal}</span>
+      </div>
+      <div class="wheel-stage">
+        <div class="wheel-band" aria-hidden="true"></div>
+        ${renderDrum('time-wheel-tens', '十位數', Number(mod.tens) || 0)}
+        ${renderDrum('time-wheel-ones', '個位數', Number(mod.ones) || 0)}
+      </div>
+      <div class="time-picker-actions">
+        ${hasExisting ? `<button class="btn btn-sm btn-danger" onclick="clearTileTimeMark(${mod.tileIdx})">清除</button>` : ''}
+        <button class="btn btn-sm" onclick="closeModal()">取消</button>
+        <button class="btn btn-sm btn-cyan" onclick="confirmTimePicker()">確定</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
@@ -2457,6 +2690,12 @@ function renderInspector(g, tile) {
           </div>
         </div>
         <div style="font-size:12px;color:var(--ink-dim);margin-top:7px">${esc(desc)}</div>
+        <div class="pin-row pin-row-loc">
+          <span class="muted" style="font-size:11px">標記</span>
+          <div class="pin-stack">
+            ${renderTimeMarkControls(g, tile)}
+          </div>
+        </div>
       </div>
     `;
   }
@@ -2597,16 +2836,17 @@ function renderInspector(g, tile) {
 
       <div class="pin-row">
         <span class="muted" style="font-size:11px">標記</span>
-        <div class="pin-btns">
-          <button class="pin-choice ${tile.pin==='good'?'active':''}" onclick="setTilePin('good')"><i class="pin-good"></i>好</button>
-          <button class="pin-choice ${tile.pin==='evil'?'active':''}" onclick="setTilePin('evil')"><i class="pin-evil"></i>惡</button>
-          <button class="pin-choice ${tile.pin==='warn'?'active':''}" onclick="setTilePin('warn')"><i class="pin-warn"></i>疑</button>
-          <button class="pin-choice ${tile.pin==='meddler'?'active':''}" onclick="setTilePin('meddler')"><i class="pin-meddler"></i>攪</button>
-          <button class="pin-choice pin-lie-btn ${tile.markLie?'active':''}" aria-pressed="${!!tile.markLie}" aria-label="以紫色底線標記說謊" onclick="toggleTileLie()">謊</button>
+        <div class="pin-stack">
+          <div class="pin-btns">
+            <button class="pin-choice ${tile.pin==='good'?'active':''}" onclick="setTilePin('good')"><i class="pin-good"></i>好</button>
+            <button class="pin-choice ${tile.pin==='evil'?'active':''}" onclick="setTilePin('evil')"><i class="pin-evil"></i>惡</button>
+            <button class="pin-choice ${tile.pin==='warn'?'active':''}" onclick="setTilePin('warn')"><i class="pin-warn"></i>疑</button>
+            <button class="pin-choice ${tile.pin==='meddler'?'active':''}" onclick="setTilePin('meddler')"><i class="pin-meddler"></i>攪</button>
+            <button class="pin-choice pin-lie-btn ${tile.markLie?'active':''}" aria-pressed="${!!tile.markLie}" aria-label="以紫色底線標記說謊" onclick="toggleTileLie()">謊</button>
+          </div>
+          ${renderTimeMarkControls(g, tile)}
         </div>
       </div>
-      <input class="note-input" maxlength="60" enterkeyhint="done" aria-label="推理備忘" type="text" placeholder="寫下對 #${tile.addr} 的推理備忘…"
-        value="${esc(tile.note || '')}" oninput="setTileNote(this.value)" />
     </div>
   `;
 }
@@ -2627,20 +2867,20 @@ function jumpToAddress(idx){
 }
 function renderEvidence(g){
   const list=g.board.filter(t=>t.type==='role'&&(
-    t.investigated||t.revealed||t.arrested||t.dead||t.attemptedLocked||t.note||t.pin||t.markLie||g.revealAll
+    t.investigated||t.revealed||t.arrested||t.dead||t.attemptedLocked||t.pin||t.markLie||(t.timeMark!=null&&t.timeMark!=='')||g.revealAll
   )).sort((a,b)=>a.addr-b.addr);
-  if(!list.length)return '<p class="no-match">調查門牌或寫下備忘後，線索會按門牌號碼排列。</p>';
+  if(!list.length)return '<p class="no-match">調查門牌或加上標記後，線索會按門牌號碼排列。</p>';
   return `<p class="evidence-hint">${g.pendingAbility?'選擇技能目標期間只供檢視。':'按門牌排列，點選可返回對應的棋格。'}</p>
     <div class="evidence-grid">${list.map(t=>{
       const v=getTileVisual(g,t);
       const notes= t.dead&&!g.revealAll?[]:t.announcements.filter(a=>a.text&&a.text.trim());
       const pin={good:'好',evil:'惡',warn:'疑',meddler:'攪'}[t.pin]||'';
+      const hasTime=t.timeMark!=null&&t.timeMark!=='';
       return `<button class="statement" onclick="jumpToAddress(${t.idx})" ${g.pendingAbility?'disabled':''}>
         <span class="statement-head ${v.cls?'cls-'+v.cls:''}">${visualArt(v)}<b>#${t.addr} <span class="${t.markLie&&!g.revealAll?'mark-lie':''}">${esc(v.name)}</span></b>
           ${t.dead?' · 已死亡':t.arrested?' · 已逮捕':''}
-          <small>${pin}${t.markLie?' 謊':''}</small></span>
+          <small>${pin}${t.markLie?' 謊':''}${hasTime?` <span class="evidence-time">${esc(t.timeMark)}</span>`:''}</small></span>
         ${notes.map(a=>`<span class="statement-line${t.obscured&&!g.revealAll?' obscured-line':''}">${t.obscured&&!g.revealAll?renderObscuredSpeech(a.text):renderRichSpeech(a.text)}</span>`).join('')}
-        ${t.note?`<span class="written">${icon('note')} ${esc(t.note)}</span>`:''}
       </button>`;
     }).join('')}</div>`;
 }
@@ -2657,7 +2897,7 @@ function renderLogLine(text){
 function casebook(g){
   const statements=APP.modal.showStatements;
   return `<div class="tabs-bar case-tabs"><button class="tab-btn ${!statements?'active':''}" onclick="APP.modal={type:'log'};render()">案件日誌 (${g.log.length})</button>
-    <button class="tab-btn ${statements?'active':''}" onclick="APP.modal={type:'log',showStatements:true};render()">口供與備忘</button></div>
+    <button class="tab-btn ${statements?'active':''}" onclick="APP.modal={type:'log',showStatements:true};render()">口供與標記</button></div>
     ${statements?renderEvidence(g):renderLogDrawer(g)}`;
 }
 
@@ -2898,6 +3138,12 @@ function renderModal() {
   }else if(mod.type==='tools'){
     title='偵探工具';
     body=`<div id="tool-choices">${renderToolkitBar(APP.game)}</div>`;
+  }else if(mod.type==='time_picker'){
+    const g=APP.game, tile=g?.board?.[mod.tileIdx];
+    if(!g || !tile) return '';
+    const vis=getTileVisual(g,tile);
+    title=tile.type==='location'?`${esc(vis.name)} · 時間標記`:`#${tile.addr} ${esc(vis.name)} · 時間標記`;
+    body=renderTimePickerBody(g,mod);
   }else if (mod.type === 'role') {
     const r = ROLES[mod.roleId];
     title = `${r.zh}`;
@@ -3099,7 +3345,8 @@ function renderModal() {
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
           • <b>逮捕（+1h）：</b>選中角色卡後（未調查或已調查皆可），長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
-          • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與備忘」可按門牌比對線索，點選一項返回棋盤。<br>
+          • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與標記」可按門牌比對線索，點選一項返回棋盤。<br>
+          • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片左下角。<br>
           • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
           • <b>空間高亮：</b>點擊已調查角色時，版圖會自動高亮與其技能/口供相關的鄰居、行列、地點或門牌號。<br>
           • <b>模糊狀態：</b>隱藏文字但保留所有數字、#門牌號與標點符號，仍可據此推理！<br>
@@ -3273,7 +3520,7 @@ function startRosterDemo(court=false){
   if(court)ids.push('Judge');
   const roles=court ? ['Partner','Tailor','Priest','Accountant','Judge','Scoundrel']
     : ['Partner','Reporter','Accountant','Priest','Clock Maker','Scoundrel'];
-  const board=[{idx:0,type:'location',locType:'Crime Scene',shownLocType:'Crime Scene'},
+  const board=[{idx:0,type:'location',locType:'Crime Scene',shownLocType:'Crime Scene',timeMark:null},
     ...roles.map((id,i)=>{
       const r=ROLES[id];
       return {idx:i+1,type:'role',addr:i+1,realRole:id,realClass:r.cls,
@@ -3281,8 +3528,8 @@ function startRosterDemo(court=false){
         tainted:false,appearanceTainted:false,shownRole:id==='Accountant'?'Empath':id,
         pretends:id==='Accountant',investigated:i===0,investigatedAt:i===0?0:null,
         revealed:false,fakeRevealRole:null,dead:false,arrested:false,obscured:false,
-        attemptedLocked:false,abilityUsed:false,announcements:[],meta:{},pin:null,markLie:i===0,note:''};
-    }),{idx:7,type:'empty'},{idx:8,type:'location',locType:'Clock Tower',shownLocType:'Clock Tower'}];
+        attemptedLocked:false,abilityUsed:false,announcements:[],meta:{},pin:null,markLie:i===0,timeMark:null,note:''};
+    }),{idx:7,type:'empty'},{idx:8,type:'location',locType:'Clock Tower',shownLocType:'Clock Tower',timeMark:null}];
   pushAnnouncement(board[1],'#6 是惡棍',0,[6],'#6 是惡棍',false);
   if(court){
     Object.assign(board[2],{investigated:true,investigatedAt:2,revealed:true,arrested:true});
@@ -3328,7 +3575,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='00bc40410da5';
+const offlineBuild='eb4526156836';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

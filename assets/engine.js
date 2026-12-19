@@ -1334,8 +1334,22 @@ function generateCase(run) {
     unlocked.includes(id) && !(breach && ROLES[id].selfConfirm)
   );
   // Add alwaysSuspected roles
-  const forcedSuspected = uniq([...activePrime, ...run.alwaysSuspected.filter(id => unlocked.includes(id) && !(breach && ROLES[id].selfConfirm))]);
-  const forcedInPlay = run.alwaysInPlay.filter(id => unlocked.includes(id) && !(breach && ROLES[id].selfConfirm));
+  let forcedSuspected = uniq([...activePrime, ...run.alwaysSuspected.filter(id => unlocked.includes(id) && !(breach && ROLES[id].selfConfirm))]);
+  let forcedInPlay = run.alwaysInPlay.filter(id => unlocked.includes(id) && !(breach && ROLES[id].selfConfirm));
+  // Barkeep & Drunkard are mutually exclusive in the suspect list
+  const hasForcedBarkeepIn = forcedInPlay.includes('Barkeep');
+  const hasForcedDrunkIn = forcedInPlay.includes('Drunkard');
+  if (hasForcedBarkeepIn && hasForcedDrunkIn) {
+    forcedInPlay = forcedInPlay.filter(id => id !== 'Drunkard');
+    forcedSuspected = forcedSuspected.filter(id => id !== 'Drunkard');
+  } else if (hasForcedBarkeepIn) {
+    forcedSuspected = forcedSuspected.filter(id => id !== 'Drunkard');
+  } else if (hasForcedDrunkIn) {
+    forcedSuspected = forcedSuspected.filter(id => id !== 'Barkeep');
+  } else if (forcedSuspected.includes('Barkeep') && forcedSuspected.includes('Drunkard')) {
+    const dropId = forcedSuspected.indexOf('Barkeep') < forcedSuspected.indexOf('Drunkard') ? 'Drunkard' : 'Barkeep';
+    forcedSuspected = forcedSuspected.filter(id => id !== dropId);
+  }
 
   // Decide location count & target role counts
   // Check if Clock Tower will be added (any Clock Tower role suspected)
@@ -1455,6 +1469,8 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     if (hasQ('Breach of Trust') && ROLES[id].selfConfirm) return false;
     if (ROLES[id].selfConfirm && chosen.Innocent.some(x => ROLES[x].selfConfirm)) return false;
     if (c === 'Traitor' && chosen.Traitor.length >= 1) return false;
+    if (id === 'Barkeep' && (chosen.Meddler.includes('Drunkard') || forcedSuspected.includes('Drunkard'))) return false;
+    if (id === 'Drunkard' && (chosen.Underling.includes('Barkeep') || forcedSuspected.includes('Barkeep'))) return false;
     chosen[c].push(id);
     return true;
   };
@@ -1583,6 +1599,8 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   for (const id of forcedSuspected) {
     if (hasQ('Breach of Trust') && ROLES[id].selfConfirm) continue;
     if (!allowTraitorSuspect && ROLES[id].cls === 'Traitor') continue;
+    if (id === 'Drunkard' && suspectSet.has('Barkeep')) continue;
+    if (id === 'Barkeep' && suspectSet.has('Drunkard')) continue;
     suspectSet.add(id);
   }
   // Ensure extra not-in-play roles per classification so Drunkard / Traitors / Preacher / Mailman / Sawbones / Gargoyle have rich choices
@@ -1596,11 +1614,12 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     }
   };
   ensureNotInPlay('Innocent', size === 3 ? 2 : 4, id => canPretendAs(id));
-  ensureNotInPlay('Meddler', 1, id => canPretendAs(id));
-  ensureNotInPlay('Underling', size === 3 ? 1 : 2);
+  ensureNotInPlay('Meddler', 1, id => canPretendAs(id) && !(id === 'Drunkard' && suspectSet.has('Barkeep')));
+  ensureNotInPlay('Underling', size === 3 ? 1 : 2, id => !(id === 'Barkeep' && suspectSet.has('Drunkard')));
   if (allowTraitorSuspect) {
     ensureNotInPlay('Traitor', chosen.Underling.includes('Preacher') ? 2 : 1);
   }
+  if (suspectSet.has('Barkeep') && suspectSet.has('Drunkard')) return null;
   // Make sure at least 1 suspected ability role if Strangler or Watchmaker is in play
   if (chosen.Underling.includes('Strangler') || chosen.Underling.includes('Watchmaker')) {
     if (![...suspectSet].some(id => ROLES[id].ability && canPretendAs(id))) {
@@ -1639,6 +1658,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
         type: 'location',
         locType: item.locType, // 'Crime Scene' | 'Clock Tower' | 'Blood Trace'
         shownLocType: (item.locType === 'Crime Scene' && hasCleanup) ? 'Blood Trace' : item.locType,
+        timeMark: null,
       };
     }
     const r = ROLES[item.roleId];
@@ -1671,6 +1691,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
       // User deduction pin
       pin: null, // null | 'good' | 'evil' | 'warn' | 'meddler'
       markLie: false, // independent purple underline mark ("謊")
+      timeMark: null, // optional cyan numeric time mark (e.g. "10")
       note: '',
     };
   });
@@ -2288,6 +2309,8 @@ function addLog(state, text, kind = 'info') {
 function addVisibleSuspect(state, tile) {
   if (tile.obscured) return;
   const rId = tile.revealed ? (tile.fakeRevealRole || tile.realRole) : tile.shownRole;
+  // Barkeep's secretly transformed Drunkard never enters the suspect list
+  if (tile.revealed && !tile.fakeRevealRole && tile.meta?.barkeepCreated && rId === 'Drunkard') return;
   if (rId && !state.visibleSuspects.includes(rId)) {
     state.visibleSuspects.push(rId);
   }
@@ -2683,7 +2706,10 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
     }
   }
   else if (role === 'Researcher') {
-    const cls = pick(['Innocent', 'Meddler', 'Underling', 'Traitor']);
+    const availClasses = ['Innocent', 'Meddler', 'Underling', 'Traitor'].filter(c =>
+      (state.trueRatio?.[c] ?? 0) > 0 && roles.some(r => r.realClass === c)
+    );
+    const cls = pick(availClasses.length ? availClasses : ['Innocent', 'Underling']);
     tile.meta.researchClass = cls;
     const txt = fmtSpeech('researcher.study', { cls: getClassZh(cls) });
     pushAnnouncement(tile, txt, state.time, [], txt, false);
@@ -3802,6 +3828,13 @@ function getAllRemovableStamps(run) {
   return list;
 }
 
+function conflictsWithBarkeepDrunkard(run, roleId, stampType) {
+  if (stampType !== 'always_in_play' && stampType !== 'always_suspected') return false;
+  const other = roleId === 'Barkeep' ? 'Drunkard' : roleId === 'Drunkard' ? 'Barkeep' : null;
+  if (!other || run.neverInPlay.includes(other)) return false;
+  return run.primeSuspects.includes(other) || run.alwaysInPlay.includes(other) || run.alwaysSuspected.includes(other);
+}
+
 function makeRoleStampCard(run, allowedClasses, hidden, usedRolesInBatch, forcedSubType = null) {
   if (getTotalClueCount(run) >= MAX_RUN_STAMPS) return null;
   const stamped = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected, ...usedRolesInBatch]);
@@ -3818,9 +3851,10 @@ function makeRoleStampCard(run, allowedClasses, hidden, usedRolesInBatch, forced
   let chosenRole = null;
   let subType = null;
   for (const st of subTypes) {
-    const cands = st === 'always_suspected'
-      ? pool.filter(id => !run.primeSuspects.includes(id))
-      : pool;
+    const cands = pool.filter(id =>
+      (st !== 'always_suspected' || !run.primeSuspects.includes(id)) &&
+      !conflictsWithBarkeepDrunkard(run, id, st)
+    );
     if (cands.length > 0) {
       chosenRole = pick(cands);
       subType = st;
@@ -3974,7 +4008,7 @@ function makeRepCard(run, fixedGain = null) {
 function makeClericalErrorCard(run, usedFlipRoles) {
   const cands = [
     ...run.alwaysInPlay.filter(id => !usedFlipRoles.includes(id)).map(id => ({ id, from: 'always_in_play', to: 'never_in_play' })),
-    ...run.neverInPlay.filter(id => !usedFlipRoles.includes(id)).map(id => ({ id, from: 'never_in_play', to: 'always_in_play' })),
+    ...run.neverInPlay.filter(id => !usedFlipRoles.includes(id) && !conflictsWithBarkeepDrunkard(run, id, 'always_in_play')).map(id => ({ id, from: 'never_in_play', to: 'always_in_play' })),
   ];
   if (cands.length === 0) return null;
   const pickObj = pick(cands);
@@ -4342,7 +4376,8 @@ function applyPostCaseStamp(run, stamp) {
     const addedDesc = [];
     for (let i = 0; i < Math.min(3, freshPool.length); i++) {
       const nid = freshPool[i];
-      const st = pick(['always_in_play', 'never_in_play', 'always_suspected']);
+      const stOpts = ['always_in_play', 'never_in_play', 'always_suspected'].filter(st => !conflictsWithBarkeepDrunkard(run, nid, st));
+      const st = pick(stOpts.length ? stOpts : ['never_in_play']);
       if (st === 'always_in_play') { run.alwaysInPlay.push(nid); addedDesc.push(`監視${getRoleZh(nid)}`); }
       else if (st === 'never_in_play') { run.neverInPlay.push(nid); addedDesc.push(`赦免${getRoleZh(nid)}`); }
       else { run.alwaysSuspected.push(nid); addedDesc.push(`懷疑${getRoleZh(nid)}`); }
@@ -4381,10 +4416,11 @@ function applyPostCaseStamp(run, stamp) {
     const added = [];
     while (getTotalClueCount(run) < MAX_RUN_STAMPS && pool.length > 0) {
       const rid = pool.shift();
-      const stOpts = run.primeSuspects.includes(rid)
+      const baseOpts = run.primeSuspects.includes(rid)
         ? ['always_in_play', 'never_in_play']
         : ['always_in_play', 'never_in_play', 'always_suspected'];
-      const st = pick(stOpts);
+      const stOpts = baseOpts.filter(st => !conflictsWithBarkeepDrunkard(run, rid, st));
+      const st = pick(stOpts.length ? stOpts : ['never_in_play']);
       if (st === 'always_in_play') { run.alwaysInPlay.push(rid); added.push(`監視${getRoleZh(rid)}`); }
       else if (st === 'never_in_play') { run.neverInPlay.push(rid); added.push(`赦免${getRoleZh(rid)}`); }
       else { run.alwaysSuspected.push(rid); added.push(`懷疑${getRoleZh(rid)}`); }
