@@ -672,7 +672,7 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
 .launch .btn{height:50px;font-size:16px;letter-spacing:.04em}
 .launch .practice{font-size:14px;font-weight:600;background:transparent;padding:8px}
 .practice .ic{color:var(--gold)}
-@media (min-width:560px) and (orientation:landscape),(min-width:960px) {
+@media (min-width:540px) and (orientation:landscape),(min-width:960px) {
  .lobby{grid-template-columns:minmax(0,1fr) minmax(330px,48%);grid-template-areas:"poster setup" "nav setup";grid-template-rows:minmax(0,1fr) auto;max-width:1440px;height:var(--usable);min-height:265px;overflow:hidden}
  .lobby-nav{padding:0 4%;min-height:clamp(44px,8dvh,78px)}
  .poster{min-height:0;padding:clamp(18px,6dvh,68px) 6% 12px}
@@ -1811,6 +1811,19 @@ input.codex-search,select.codex-search{font-size:16px}
   .wheel-spacer{height:40px}
   .wheel-band{bottom:50px}
   .wheel-frame::before,.wheel-frame::after{height:34px}
+}
+
+/* Lock outer page scrolling in landscape full-viewport layouts while keeping sub-panels scrollable */
+@media (orientation:landscape) and (min-width:540px){
+  html{height:var(--vh);min-height:0;overflow:hidden;overscroll-behavior:none}
+  body{position:fixed;inset:0;width:100%;height:var(--vh);min-height:0;overflow:hidden;overscroll-behavior:none}
+  #app{height:100%;width:100%;overflow:hidden}
+  #scene{height:100%;width:100%;overflow:hidden}
+  .lobby,.game-shell{height:100%;min-height:0;overflow:hidden}
+  .desk,.case-tools,.board-wrap,.roster{min-height:0}
+  .hud,.board-wrap,.board-stage,.board-grid,.poster,.lobby-nav{touch-action:manipulation}
+  .setup,.docket,.roster-list,.toolkit-wrap,.modal-sheet{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+  .leads-screen,.screen{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 }
 
 

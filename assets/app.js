@@ -1183,6 +1183,55 @@ document.addEventListener('contextmenu',e=>{
   if(e.target?.closest?.('.tile,[data-card-index],[data-suspect],.board-stage,.wheel-drum')) e.preventDefault();
 },true);
 
+// Lock outer viewport scroll/rubber-banding on mobile landscape while preserving inner panel scrolling.
+(function installLandscapeScrollLock(){
+  const mq=typeof matchMedia==='function'
+    ? matchMedia('(orientation: landscape) and (min-width: 540px)')
+    : null;
+  if(!mq) return;
+  let lastX=0, lastY=0, activeScroller=null;
+  function findVerticalScroller(node){
+    let el=node && node.nodeType===1 ? node : node?.parentElement;
+    while(el && el!==document.body && el!==document.documentElement){
+      const cs=getComputedStyle(el);
+      if((cs.overflowY==='auto' || cs.overflowY==='scroll') && el.scrollHeight>el.clientHeight+1){
+        return el;
+      }
+      el=el.parentElement;
+    }
+    return null;
+  }
+  document.addEventListener('touchstart',e=>{
+    if(!mq.matches || e.touches.length!==1){ activeScroller=null; return; }
+    lastX=e.touches[0].clientX;
+    lastY=e.touches[0].clientY;
+    activeScroller=findVerticalScroller(e.target);
+  },{passive:true,capture:true});
+  document.addEventListener('touchmove',e=>{
+    if(!mq.matches || e.touches.length!==1) return;
+    if(e.target?.closest?.('input,textarea,select,.board-draw-canvas.active,.board-pins-layer.active')) return;
+    const curX=e.touches[0].clientX, curY=e.touches[0].clientY;
+    const dx=curX-lastX, dy=curY-lastY;
+    lastX=curX; lastY=curY;
+    if(Math.abs(dx)>Math.abs(dy) && e.target?.closest?.('.codex-filter')) return;
+    const scroller=activeScroller;
+    if(!scroller || !scroller.isConnected){
+      e.preventDefault();
+      return;
+    }
+    const atTop=scroller.scrollTop<=0;
+    const atBottom=scroller.scrollTop+scroller.clientHeight>=scroller.scrollHeight-1;
+    if((dy>0 && atTop) || (dy<0 && atBottom)){
+      e.preventDefault();
+    }
+  },{passive:false,capture:true});
+  const resetOuterScroll=()=>{
+    if(mq.matches && (window.scrollX!==0 || window.scrollY!==0)) window.scrollTo(0,0);
+  };
+  window.addEventListener('orientationchange',()=>setTimeout(resetOuterScroll,140));
+  window.addEventListener('resize',resetOuterScroll);
+})();
+
 // Only a fresh pointerdown on an already selected role can start a gesture.
 const cardGesture=(()=>{
   const GAP=360, HOLD=2000, HOLD_ARM=280;
@@ -3575,7 +3624,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='eb4526156836';
+const offlineBuild='ed939f4741f9';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
