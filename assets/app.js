@@ -1183,13 +1183,14 @@ document.addEventListener('contextmenu',e=>{
   if(e.target?.closest?.('.tile,[data-card-index],[data-suspect],.board-stage,.wheel-drum')) e.preventDefault();
 },true);
 
-// Lock outer viewport scroll/rubber-banding on mobile landscape while preserving inner panel scrolling.
+// Lock outer viewport scroll/rubber-banding on mobile landscape while preserving inner panel scrolling and clean taps.
 (function installLandscapeScrollLock(){
   const mq=typeof matchMedia==='function'
     ? matchMedia('(orientation: landscape) and (min-width: 540px)')
     : null;
   if(!mq) return;
-  let lastX=0, lastY=0, activeScroller=null;
+  const DRAG_SLOP=10;
+  let startX=0, startY=0, lastX=0, lastY=0, dragging=false, activeScroller=null;
   function findVerticalScroller(node){
     let el=node && node.nodeType===1 ? node : node?.parentElement;
     while(el && el!==document.body && el!==document.documentElement){
@@ -1202,9 +1203,10 @@ document.addEventListener('contextmenu',e=>{
     return null;
   }
   document.addEventListener('touchstart',e=>{
-    if(!mq.matches || e.touches.length!==1){ activeScroller=null; return; }
-    lastX=e.touches[0].clientX;
-    lastY=e.touches[0].clientY;
+    if(!mq.matches || e.touches.length!==1){ activeScroller=null; dragging=false; return; }
+    startX=lastX=e.touches[0].clientX;
+    startY=lastY=e.touches[0].clientY;
+    dragging=false;
     activeScroller=findVerticalScroller(e.target);
   },{passive:true,capture:true});
   document.addEventListener('touchmove',e=>{
@@ -1213,6 +1215,11 @@ document.addEventListener('contextmenu',e=>{
     const curX=e.touches[0].clientX, curY=e.touches[0].clientY;
     const dx=curX-lastX, dy=curY-lastY;
     lastX=curX; lastY=curY;
+    // Never preventDefault during small finger jitter (< DRAG_SLOP) or iOS/Android will drop the synthetic click!
+    if(!dragging){
+      if(Math.hypot(curX-startX,curY-startY)<DRAG_SLOP) return;
+      dragging=true;
+    }
     if(Math.abs(dx)>Math.abs(dy) && e.target?.closest?.('.codex-filter')) return;
     const scroller=activeScroller;
     if(!scroller || !scroller.isConnected){
@@ -1225,6 +1232,9 @@ document.addEventListener('contextmenu',e=>{
       e.preventDefault();
     }
   },{passive:false,capture:true});
+  const clearTouch=()=>{ dragging=false; activeScroller=null; };
+  document.addEventListener('touchend',clearTouch,{passive:true,capture:true});
+  document.addEventListener('touchcancel',clearTouch,{passive:true,capture:true});
   const resetOuterScroll=()=>{
     if(mq.matches && (window.scrollX!==0 || window.scrollY!==0)) window.scrollTo(0,0);
   };
@@ -1235,7 +1245,7 @@ document.addEventListener('contextmenu',e=>{
 // Direct role-card gestures: double-tap to investigate or 2s hold to arrest any alive unarrested role without pre-selecting it.
 const cardGesture=(()=>{
   const GAP=360, HOLD=2000, HOLD_ARM=280;
-  let press=null, first=null, consumedUntil=0;
+  let press=null, first=null, consumed=null;
   const find=e=>e.target.closest?.('[data-card-index]');
   const isLandscape=()=>typeof matchMedia==='function' && matchMedia('(orientation: landscape) and (min-width: 540px)').matches;
   function eligible(button){
@@ -1264,11 +1274,11 @@ const cardGesture=(()=>{
     press.hint?.remove();
     press=null;
   }
-  function markConsumed(){
-    consumedUntil=performance.now()+450;
+  function markConsumed(idx){
+    consumed={idx,until:performance.now()+450};
   }
   function cancel(){
-    if(press)markConsumed();
+    if(press)markConsumed(press.idx);
     stop();clearFirst();
   }
   function valid(p){
@@ -1282,14 +1292,14 @@ const cardGesture=(()=>{
   }
   function finish(p){
     if(!valid(p))return cancel();
-    markConsumed();
+    markConsumed(p.idx);
     stop();clearFirst();
     p.game.selectedIdx=p.idx;
     commitArrest();
   }
   function begin(e){
     if(press || e.isPrimary===false){cancel();return;}
-    consumedUntil=0;
+    consumed=null;
     if(e.target.closest?.('[data-ability-trigger]')){clearFirst();return;}
     const button=find(e),mode=eligible(button);
     if(!mode || e.button!==0){clearFirst();return;}
@@ -1320,7 +1330,7 @@ const cardGesture=(()=>{
     if(!valid(p)||!inside(p,e))return cancel();
     const now=performance.now(),duration=now-p.start;
     if(duration>=HOLD)return finish(p);
-    markConsumed();
+    markConsumed(p.idx);
     stop();
     if(duration>=HOLD_ARM){
       if(p.game.confirmArrestIdx!=null)onTileClick(p.idx);
@@ -1361,10 +1371,14 @@ const cardGesture=(()=>{
   document.addEventListener('pointerout',e=>{
     if(press && e.pointerId===press.id && !press.button.contains(e.relatedTarget))cancel();
   },true);
-  // Ignore the compatibility click even if completing the action replaced the tile.
+  // Ignore only the compatibility click for the exact card already handled above, never other UI buttons.
   document.addEventListener('click',e=>{
-    if(consumedUntil && performance.now()<=consumedUntil && e.detail!==0){
-      consumedUntil=0;e.preventDefault();e.stopImmediatePropagation();
+    if(consumed && performance.now()<=consumed.until && e.detail!==0){
+      if(e.target.closest?.('[data-ability-trigger]'))return;
+      const btn=find(e);
+      if(btn && Number(btn.dataset.cardIndex)===consumed.idx){
+        consumed=null;e.preventDefault();e.stopImmediatePropagation();
+      }
     }
   },true);
   for(const event of ['pointercancel','scroll','visibilitychange','keydown'])
@@ -1803,7 +1817,7 @@ function renderSuspectsDrawer(g) {
     },450);
   },true);
   document.addEventListener('pointermove',e=>{
-    if(press && press.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>9) end(true);
+    if(press && press.id===e.pointerId && Math.hypot(e.clientX-press.x,e.clientY-press.y)>12) end(true);
   },true);
   document.addEventListener('pointerup',e=>{ if(press?.id===e.pointerId) end(); },true);
   document.addEventListener('pointercancel',()=>end(true),true);
@@ -3634,7 +3648,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='2074a0aabcfe';
+const offlineBuild='0cd6b4814457';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

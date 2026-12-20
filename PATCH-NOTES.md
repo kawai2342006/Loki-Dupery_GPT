@@ -1,0 +1,51 @@
+# DUPERY: The Office — Patch Notes & AI Handoff Log
+
+> **給未來接手此專案的 AI／維護者**：每次修改程式、樣式或遊戲規則後，請於本檔最上方新增一筆紀錄（包含日期、Offline Cache Build ID、修改重點、涉及檔案與關鍵不變量），並同步更新 `office-worker.js` 的 `nameOfCache` 與 `assets/app.js` 的 `offlineBuild`。
+
+---
+
+## Key Invariants & Technical Gotchas（接手必讀）
+1. **離線快取版本同步**：任何修改 `index.html`、`assets/*` 後，必須同步更改 `office-worker.js` 第 3 行 `nameOfCache` 與 `assets/app.js` 的 `offlineBuild` 為相同 12 碼雜湊字串，否則 PWA「離線就緒」檢查會判定版本不符。
+2. **橫向防捲動不可吞掉輕點（iOS/Android `touchmove`）**：在 `installLandscapeScrollLock()`（`assets/app.js`）中，**必須**等手指位移達 `DRAG_SLOP`（目前 `10px`）判定為真正拖曳後才呼叫 `e.preventDefault()`；若在 1px 微抖時就 `preventDefault()`，行動瀏覽器會直接取消 `click` 事件，導致技能點選角色、「i」、「×」、嫌疑名單輕點需要連按多次。
+3. **`cardGesture` 的相容 `click` 抑制必須限定同卡**：因 `touchstart.preventDefault()` 在觸控裝置會抑制原本的相容 `click`，`cardGesture` 內的 `click` 攔截器必須只攔截 `consumed.idx` 對應的同一張 `[data-card-index]` 卡片（且排除 `[data-ability-trigger]`），絕不可全域吞掉其他按鈕的 `click`。
+4. **酒保（Barkeep）與酒鬼（Drunkard）互斥**：兩者絕不可同時出現在 `suspectList` 或 `visibleSuspects`；但酒保在場時仍會把 1 名老實人秘密轉化為 `meta.barkeepCreated = true` 的酒鬼，且即使該酒鬼被逮捕揭露也不得加入 `visibleSuspects`。
+5. **時間標記公平性**：「現時」標記必須一律讀取 `getDisplayedClock(g)`（不得讀取真實 `g.time`），避免在「故障時鐘／破損時鐘」詞條下洩露真實時間。
+
+---
+
+## 2026-12-20 — 修正橫向模式點擊不順／需重複點擊問題
+- **Offline Build ID**：`0cd6b4814457`
+- **問題根因**：先前橫向鎖捲動（`installLandscapeScrollLock`）於 `touchmove` 無位移門檻即呼叫 `e.preventDefault()`；真實觸控輕點若出現 1–4px 手指微抖，瀏覽器會取消該次合成 `click`，造成技能目標選取、檢視欄「i」、彈窗右上角「×」與嫌疑名單輕點切換標記在橫向經常需要多按幾次。此外 `cardGesture` 的相容 `click` 抑制原先未限定目標卡片。
+- **修改內容**：
+  - `assets/app.js`：`installLandscapeScrollLock()` 新增 `DRAG_SLOP = 10`（10px 位移門檻）與 `touchend`／`touchcancel` 重置，輕點微抖絕不呼叫 `touchmove.preventDefault()`；將 `cardGesture` 的 `consumed` 改為記錄 `{ idx, until }`，只抑制同一張角色卡的相容 `click`；`installRosterGestures` 輕點位移容差由 `9px` 放寬至 `12px`。
+  - `assets/office.css`：橫向模式下將非捲動區域（`.hud`、`.board-wrap`、`.board-stage`、`.board-grid`、`.tile`、`.poster`、`.lobby-nav`、`.modal-backdrop`）設為 `touch-action: none`（以 CSS 原生阻擋外層拖曳且不影響點擊），內層捲動框（含 `.wheel-drum`）維持 `touch-action: pan-y`；放大橫向檢視欄「i」（`.inspect-info`）最小觸控面積至 `36×36px`（窄橫向 `32×34px`）。
+  - `office-worker.js`、`assets/app.js`：同步更新離線快取版本至 `0cd6b4814457`。
+  - `PATCH-NOTES.md`：建立本版本紀錄檔。
+
+---
+
+## 2026-12-20 — v9：免預選直接雙擊調查與直接長按逮捕（Commit `8559820`）
+- **Offline Build ID**：`2074a0aabcfe`
+- **修改內容**：
+  - `assets/app.js`：重寫 `cardGesture`，移除必須已選中該角色卡（`g.selectedIdx === idx`）才能觸發手勢的限制；`first` 改以 `{ game, idx, time, kind, timer }` 追蹤以跨 `render()` 保留敲門狀態。直接連點任一未調查角色兩下即可調查，直接長按任一角色（含未調查／已調查）2 秒即自動選中並執行逮捕；統一於 `HOLD_ARM = 280ms` 後才顯示紅框倒數以避免短點閃紅；直向模式下僅對已選中卡片呼叫 `touchstart.preventDefault()` 以維持直向棋盤滑動捲動頁面。
+  - `assets/office.css`：將 `.tile.selected.holding-arrest` 放寬為 `.tile.holding-arrest`，使未選中卡片直接長按時亦有紅框與進度條且不縮放。
+  - `DUPERY-Guide.md`、`assets/app.js`：更新操作提示與說明文件。
+
+---
+
+## 2026-12-20 — v7：手機橫向鎖定外層主畫面捲動（Commit `6ff717d`）
+- **Offline Build ID**：`ed939f4741f9`
+- **修改內容**：
+  - `assets/office.css`：於 `@media (orientation: landscape) and (min-width: 540px)` 鎖定 `html`/`body`/`#app`/`#scene`/`.lobby`/`.game-shell` 為固定滿版高度不捲動，同時保留 `.docket`、`.roster-list`、`.setup`、`.toolkit-wrap`、`.modal-sheet`、`.leads-screen`、`.screen` 的獨立上下捲動；統一 `.lobby` 橫向斷點為 `540px`。
+  - `assets/app.js`：加入 `installLandscapeScrollLock()` 防止 iOS Safari 橫向彈性拉動外層視口，並於旋轉進入橫向時重置 `window.scrollTo(0, 0)`。
+
+---
+
+## 2026-12-19 — v6：防長按選字／浮圖、酒保酒鬼互斥、時間／現時青色標記、研究員類別修正（Commit `b258a00`）
+- **Offline Build ID**：`eb4526156836`
+- **修改內容**：
+  - **防選字／防選圖**（`assets/office.css`、`assets/app.js`）：全域停用非輸入框的文字選取、系統長按選單與圖片拖曳（`selectstart`、`dragstart`、`contextmenu` 與 `-webkit-touch-callout: none`）。
+  - **酒保與酒鬼互斥**（`assets/engine.js`）：`generateCase`、`tryBuildCase`、`addVisibleSuspect` 與局後印章確保嫌疑名單不同時出現酒保與酒鬼；保留酒保開局將老實人轉化為酒鬼的能力且逮捕後不洩露入嫌疑名單。
+  - **刪除推理備忘錄，新增「時間」與「現時」標記**（`assets/app.js`、`assets/office.css`、`assets/engine.js`）：移除 `.note-input`；為角色卡與地點卡（鐘樓、犯罪現場、血跡）新增「時間」（兩位數 0–9 上下捲動滾輪）與「現時」（一鍵套用當前顯示小時）標記，以畫筆青色（`#22e0f0`）清晰顯示在卡片左下角，並支援一鍵清除及日誌「口供與標記」顯示。
+  - **研究員類別篩選**（`assets/engine.js`）：研究員宣告調查類別時只從當局實際存在的類別（`trueRatio[c] > 0` 且場上有該類角色）中抽取，無叛徒／無攪局者時不會宣告調查該類別。
+  - `DUPERY-Guide.md`：同步更新操作說明。

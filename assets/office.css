@@ -951,7 +951,7 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
  .pin-row>span{display:none}
  .pin-choice{font-size:12px;gap:3px;padding:2px 0;min-height:34px}
  .inspect-info span{display:none}
- .inspect-info{min-width:32px;border:none;background:none;color:var(--ink-dim);font-size:15px}
+ .inspect-info{min-width:36px;min-height:36px;border:none;background:none;color:var(--ink-dim);font-size:15px}
  .insp-head{gap:3px}
  .insp-name{font-size:14px;gap:3px}
  .insp-name .pill{font-size:10px}
@@ -983,7 +983,7 @@ h1{font:900 clamp(36px,10.7vw,64px)/1 var(--serif);letter-spacing:-.037em;transf
  .insp-glyph{width:30px;height:30px}
  .insp-glyph .art{width:24px;height:24px}
  .insp-id{gap:4px}
- .inspect-info{min-width:26px}
+ .inspect-info{min-width:32px;min-height:34px}
  .pin-choice i{width:6px;height:6px}
  .pin-time-btns.has-clear{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 28px}
  .pin-now-btn small{font-size:10px}
@@ -1821,8 +1821,8 @@ input.codex-search,select.codex-search{font-size:16px}
   #scene{height:100%;width:100%;overflow:hidden}
   .lobby,.game-shell{height:100%;min-height:0;overflow:hidden}
   .desk,.case-tools,.board-wrap,.roster{min-height:0}
-  .hud,.board-wrap,.board-stage,.board-grid,.poster,.lobby-nav{touch-action:manipulation}
-  .setup,.docket,.roster-list,.toolkit-wrap,.modal-sheet{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
+  .hud,.board-wrap,.board-stage,.board-grid,.tile,.poster,.lobby-nav,.modal-backdrop{touch-action:none}
+  .setup,.docket,.roster-list,.toolkit-wrap,.modal-sheet,.wheel-drum{-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
   .leads-screen,.screen{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-y}
 }
 
