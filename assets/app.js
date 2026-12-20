@@ -21,6 +21,7 @@ const DEFAULT_META = {
   soundEnabled: true,
   bgmVolume: 0.45,
   bgmMuted: false,
+  forceLandscape: false,
 };
 
 const TOOL_COLORS = [
@@ -176,6 +177,7 @@ function loadMeta() {
     m.selectedTier=Math.max(1,Math.min(m.selectedTier,m.unlockAllTiers?9:m.maxUnlockedTier));
     m.bgmVolume=Math.max(0,Math.min(1,Number.isFinite(Number(m.bgmVolume))?Number(m.bgmVolume):0.45));
     m.bgmMuted=Boolean(m.bgmMuted);
+    m.forceLandscape=Boolean(m.forceLandscape);
     return m;
   } catch {
     return { ...DEFAULT_META, clearedStandard:[], clearedChallenge:[] };
@@ -236,9 +238,36 @@ function resumeActiveRun(){
 }
 function resetAllProgress(){
   if(!confirm('重置所有解鎖階級、調查進度與戰績？'))return;
-  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled,bgmVolume:APP.meta.bgmVolume,bgmMuted:APP.meta.bgmMuted};
+  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled,bgmVolume:APP.meta.bgmVolume,bgmMuted:APP.meta.bgmMuted,forceLandscape:APP.meta.forceLandscape};
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
+}
+function isForceLandscape(){
+  return Boolean(APP?.meta?.forceLandscape && typeof window!=='undefined' && window.innerHeight>window.innerWidth);
+}
+function isEffectiveLandscape(){
+  return isForceLandscape() || (typeof matchMedia==='function' && matchMedia('(orientation: landscape) and (min-width: 540px)').matches);
+}
+function syncOrientationMode(){
+  if(typeof document==='undefined' || !document.documentElement) return false;
+  const active=isForceLandscape();
+  const prev=document.documentElement.classList.contains('force-landscape');
+  document.documentElement.classList.toggle('force-landscape',active);
+  return prev!==active;
+}
+function toggleForceLandscape(){
+  const active=isForceLandscape();
+  APP.meta.forceLandscape=!active;
+  syncOrientationMode();
+  if(typeof window!=='undefined') window.scrollTo(0,0);
+  saveMeta();
+  render();
+  if(APP.screen==='game') blitDrawBufferToVisible();
+}
+function renderRotateButton(extraCls=''){
+  const active=isForceLandscape();
+  const label=active?'返回直向模式':'切換至橫向模式';
+  return `<button class="rotate-toggle ${extraCls}" type="button" aria-label="${label}" title="${label}" aria-pressed="${active}" onclick="toggleForceLandscape()">${icon(active?'shrink':'expand')}</button>`;
 }
 function toggleSandbox(){
   const m=APP.meta;
@@ -302,7 +331,7 @@ function render(){
     attachBoardOverlay();
     if(APP.modal?.type==='time_picker') attachTimePicker();
     // Keep the chosen address and actions together on short portrait displays.
-    if(same&&!sameTile&&!APP.modal&&!hadModal&&!(APP.game.status==="playing"&&!APP.game.pendingAbility&&APP.game.board[APP.game.selectedIdx]?.type==="role")&&matchMedia('(orientation:portrait)').matches){
+    if(same&&!sameTile&&!APP.modal&&!hadModal&&!(APP.game.status==="playing"&&!APP.game.pendingAbility&&APP.game.board[APP.game.selectedIdx]?.type==="role")&&!isEffectiveLandscape()&&matchMedia('(orientation:portrait)').matches){
       const actions=root.querySelector('.banner-ability,.outcome,.insp-actions,.insp-head');
       if(actions&&actions.getBoundingClientRect().bottom>innerHeight-12){
         actions.scrollIntoView({block:'nearest',inline:'nearest'});
@@ -1186,12 +1215,8 @@ document.addEventListener('contextmenu',e=>{
   if(e.target?.closest?.('.tile,[data-card-index],[data-suspect],.board-stage,.wheel-drum')) e.preventDefault();
 },true);
 
-// Lock outer viewport scroll/rubber-banding on mobile landscape while preserving inner panel scrolling and clean taps.
+// Lock outer viewport scroll/rubber-banding on mobile landscape (native or simulated) while preserving inner panel scrolling and clean taps.
 (function installLandscapeScrollLock(){
-  const mq=typeof matchMedia==='function'
-    ? matchMedia('(orientation: landscape) and (min-width: 540px)')
-    : null;
-  if(!mq) return;
   const DRAG_SLOP=10;
   let startX=0, startY=0, lastX=0, lastY=0, dragging=false, activeScroller=null;
   function findVerticalScroller(node){
@@ -1206,17 +1231,19 @@ document.addEventListener('contextmenu',e=>{
     return null;
   }
   document.addEventListener('touchstart',e=>{
-    if(!mq.matches || e.touches.length!==1){ activeScroller=null; dragging=false; return; }
+    if(!isEffectiveLandscape() || e.touches.length!==1){ activeScroller=null; dragging=false; return; }
     startX=lastX=e.touches[0].clientX;
     startY=lastY=e.touches[0].clientY;
     dragging=false;
     activeScroller=findVerticalScroller(e.target);
   },{passive:true,capture:true});
   document.addEventListener('touchmove',e=>{
-    if(!mq.matches || e.touches.length!==1) return;
+    if(!isEffectiveLandscape() || e.touches.length!==1) return;
     if(e.target?.closest?.('input,textarea,select,.board-draw-canvas.active,.board-pins-layer.active')) return;
     const curX=e.touches[0].clientX, curY=e.touches[0].clientY;
-    const dx=curX-lastX, dy=curY-lastY;
+    const rot=isForceLandscape();
+    const dx=rot ? (curY-lastY) : (curX-lastX);
+    const dy=rot ? (lastX-curX) : (curY-lastY);
     lastX=curX; lastY=curY;
     // Never preventDefault during small finger jitter (< DRAG_SLOP) or iOS/Android will drop the synthetic click!
     if(!dragging){
@@ -1239,7 +1266,7 @@ document.addEventListener('contextmenu',e=>{
   document.addEventListener('touchend',clearTouch,{passive:true,capture:true});
   document.addEventListener('touchcancel',clearTouch,{passive:true,capture:true});
   const resetOuterScroll=()=>{
-    if(mq.matches && (window.scrollX!==0 || window.scrollY!==0)) window.scrollTo(0,0);
+    if(isEffectiveLandscape() && (window.scrollX!==0 || window.scrollY!==0)) window.scrollTo(0,0);
   };
   window.addEventListener('orientationchange',()=>setTimeout(resetOuterScroll,140));
   window.addEventListener('resize',resetOuterScroll);
@@ -1250,7 +1277,7 @@ const cardGesture=(()=>{
   const GAP=450, HOLD=2000, HOLD_ARM=280;
   let press=null, first=null, consumed=null;
   const find=e=>e.target.closest?.('[data-card-index]');
-  const isLandscape=()=>typeof matchMedia==='function' && matchMedia('(orientation: landscape) and (min-width: 540px)').matches;
+  const isLandscape=()=>isEffectiveLandscape();
   function eligible(button){
     const g=APP.game;
     if(!button?.isConnected || !g || APP.screen!=='game' || APP.modal ||
@@ -1322,7 +1349,7 @@ const cardGesture=(()=>{
       if(press!==p)return;
       button.style.setProperty('--hold-ms',`${HOLD-HOLD_ARM}ms`);
       button.classList.add('holding-arrest');
-      document.body.appendChild(hint);
+      (document.getElementById('stage') || document.body).appendChild(hint);
     },HOLD_ARM);
     p.tick=setTimeout(()=>{if(press===p)update(1);},1000);
     p.timer=setTimeout(()=>{if(press===p)finish(p);},HOLD);
@@ -1695,14 +1722,14 @@ function attachTimePicker() {
     drum.addEventListener('pointerdown', e => {
       if (e.pointerType !== 'mouse' || e.button !== 0) return;
       clearTextSelection();
-      drag = { id: e.pointerId, startY: e.clientY, startTop: drum.scrollTop, moved: false };
+      drag = { id: e.pointerId, startX: e.clientX, startY: e.clientY, startTop: drum.scrollTop, moved: false };
       drum.classList.add('dragging');
       try { drum.setPointerCapture(e.pointerId); } catch {}
       e.preventDefault();
     });
     drum.addEventListener('pointermove', e => {
       if (!drag || e.pointerId !== drag.id) return;
-      const dy = e.clientY - drag.startY;
+      const dy = isForceLandscape() ? (drag.startX - e.clientX) : (e.clientY - drag.startY);
       if (Math.abs(dy) > 4) drag.moved = true;
       drum.scrollTop = Math.max(0, Math.min(9 * TIME_WHEEL_ITEM_H, drag.startTop - dy));
       sync();
@@ -2019,14 +2046,19 @@ function attachBoardOverlay() {
 
     const getCanvasPt = (e) => {
       const rect = canvas.getBoundingClientRect();
+      if (isForceLandscape()) {
+        const nx = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+        const ny = Math.max(0, Math.min(1, (rect.right - e.clientX) / rect.width));
+        return { x: nx * DRAW_RES, y: ny * DRAW_RES, cssX: e.clientY - rect.top, cssY: rect.right - e.clientX, dispW: rect.height };
+      }
       const nx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
       const ny = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
-      return { x: nx * DRAW_RES, y: ny * DRAW_RES, cssX: e.clientX - rect.left, cssY: e.clientY - rect.top, rect };
+      return { x: nx * DRAW_RES, y: ny * DRAW_RES, cssX: e.clientX - rect.left, cssY: e.clientY - rect.top, dispW: rect.width };
     };
 
     const showEraserCursor = (pt) => {
       if (!eraserCur || APP.toolMode !== 'eraser') return;
-      const px = Math.max(12, (APP.eraserSize / DRAW_RES) * pt.rect.width);
+      const px = Math.max(12, (APP.eraserSize / DRAW_RES) * pt.dispW);
       eraserCur.style.display = 'block';
       eraserCur.style.width = px + 'px';
       eraserCur.style.height = px + 'px';
@@ -2125,6 +2157,12 @@ function attachBoardOverlay() {
 
     const getNormPt = (e) => {
       const rect = pinsLayer.getBoundingClientRect();
+      if (isForceLandscape()) {
+        return {
+          x: Math.max(0.02, Math.min(0.98, (e.clientY - rect.top) / rect.height)),
+          y: Math.max(0.03, Math.min(0.97, (rect.right - e.clientX) / rect.width)),
+        };
+      }
       return {
         x: Math.max(0.02, Math.min(0.98, (e.clientX - rect.left) / rect.width)),
         y: Math.max(0.03, Math.min(0.97, (e.clientY - rect.top) / rect.height)),
@@ -2218,7 +2256,10 @@ function renderHome(){
   const slots=feature.length;
   return `<div class="lobby">
     <section class="poster">
-      ${renderBgmControl('bgm-pill')}
+      <div class="poster-tools">
+        ${renderBgmControl('bgm-pill')}
+        ${renderRotateButton('rotate-pill')}
+      </div>
       <div class="brand">
         <div class="eyebrow"><span></span>THE OFFICE<span></span></div>
         <h1>DUPERY</h1>
@@ -2304,7 +2345,8 @@ function renderToolSwitch(){
 function openToolPanel(){
   if(!APP.game) return;
   const rect=document.querySelector('.tool-switch')?.getBoundingClientRect();
-  APP.modal={type:'tools',anchor:rect?Math.round(rect.left+rect.width/2):0};
+  const anchor=rect?Math.round(isForceLandscape()?(rect.top+rect.height/2):(rect.left+rect.width/2)):0;
+  APP.modal={type:'tools',anchor};
   render();
 }
 function refreshToolPanel(){
@@ -2948,7 +2990,7 @@ function jumpToAddress(idx){
   APP.toolMode='interact'; g.confirmArrestIdx=null; g.selectedIdx=idx;
   APP._tile=null;
   render();
-  if(matchMedia('(orientation:portrait)').matches){
+  if(!isEffectiveLandscape() && matchMedia('(orientation:portrait)').matches){
     const board=document.querySelector('.board-wrap');
     const hud=document.querySelector('.hud');
     window.scrollTo(0,Math.max(0,window.scrollY+board.getBoundingClientRect().top-hud.offsetHeight-9));
@@ -3436,6 +3478,7 @@ function renderModal() {
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與標記」可按門牌比對線索，點選一項返回棋盤。<br>
           • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片左下角。<br>
+          • <b>模擬橫向模式：</b>直向手機在系統開啟「直向鎖定」時，可點首頁右上角的對角箭嘴按鈕切換至橫向全畫面遊玩，返回首頁再按一次即可切回直向。<br>
           • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
           • <b>空間高亮：</b>點擊已調查角色時，版圖會自動高亮與其技能/口供相關的鄰居、行列、地點或門牌號。<br>
           • <b>模糊狀態：</b>隱藏文字但保留所有數字、#門牌號與標點符號，仍可據此推理！<br>
@@ -3583,15 +3626,26 @@ function updateIosSafeAreaFallback() {
 // Initial boot & orientation/resize sync
 window.addEventListener('DOMContentLoaded', () => {
   updateIosSafeAreaFallback();
+  syncOrientationMode();
   render();
 });
 window.addEventListener('resize', () => {
   updateIosSafeAreaFallback();
+  const changed = syncOrientationMode();
+  if (changed) {
+    if (isEffectiveLandscape()) window.scrollTo(0, 0);
+    render();
+  }
   if (APP.screen === 'game') blitDrawBufferToVisible();
 });
 window.addEventListener('orientationchange', () => {
   setTimeout(() => {
     updateIosSafeAreaFallback();
+    const changed = syncOrientationMode();
+    if (changed) {
+      if (isEffectiveLandscape()) window.scrollTo(0, 0);
+      render();
+    }
     if (APP.screen === 'game') blitDrawBufferToVisible();
   }, 120);
 });
@@ -3664,7 +3718,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='284b144d5556';
+const offlineBuild='772774cada5c';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

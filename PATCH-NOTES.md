@@ -10,6 +10,30 @@
 3. **`cardGesture` 的相容 `click` 抑制必須限定同卡，且 `render()` 捲動還原不可清掉 `first`**：因 `touchstart.preventDefault()` 在觸控裝置會抑制原本的相容 `click`，`cardGesture` 內的 `click` 攔截器必須只攔截 `consumed.idx` 對應的同一張 `[data-card-index]` 卡片（且排除 `[data-ability-trigger]`）。同時，`render()` 還原 `.roster-list`/`.docket` `scrollTop` 與 `window.scrollTo` 會排程非同步 `scroll` 事件，故 `cardGesture` 與 `installRosterGestures` 必須檢查 `_restoringScrollUntil` 並只對真正影響棋盤容器的 `scroll` 取消雙擊狀態。
 4. **酒保（Barkeep）與酒鬼（Drunkard）互斥**：兩者絕不可同時出現在 `suspectList` 或 `visibleSuspects`；但酒保在場時仍會把 1 名老實人秘密轉化為 `meta.barkeepCreated = true` 的酒鬼，且即使該酒鬼被逮捕揭露也不得加入 `visibleSuspects`。
 5. **時間標記公平性**：「現時」標記必須一律讀取 `getDisplayedClock(g)`（不得讀取真實 `g.time`），避免在「故障時鐘／破損時鐘」詞條下洩露真實時間。
+6. **直向鎖定模擬橫向（`html.force-landscape`）不變量**：
+   - 旋轉容器必須是 `<div id="stage">`（不可對 `body` 套用 `transform`），使 `#toast`、`#arrest-effect`、`.modal-backdrop` 與 `.arrest-countdown` 等 `position: fixed` 元素自動以 `#stage` 為基準旋轉。
+   - `isForceLandscape()` 僅在 `APP.meta.forceLandscape && window.innerHeight > window.innerWidth` 為真時啟用；若裝置實際轉成橫向（`innerWidth >= innerHeight`）會自動關閉以避免雙重旋轉。
+   - `touch-action` 依**物理螢幕座標**判定：在 `html.force-landscape`（順時針旋轉 90°）下，旋轉後的垂直捲動框（`.setup`、`.docket`、`.roster-list`、`.roster-person`、`.toolkit-wrap`、`.modal-sheet`、`.wheel-drum`、`.leads-screen`、`.screen`）**必須**使用 `touch-action: pan-x`（不可用 `pan-y`），否則手指在橫向畫面上下滑動會被鎖死。
+   - 安全區域一律經由 `--s-top / --s-right / --s-bottom / --s-left` 轉接（因 `updateIosSafeAreaFallback()` 會於 `<html>` 寫入行內 `--safe-top`），在 `html.force-landscape` 下自動將物理 `--safe-top` 映射至 `--s-left`（避開瀏海／動態島）、物理 `--safe-bottom` 映射至 `--s-right`（避開底部主畫面指示條）。
+   - 所有以 `getBoundingClientRect()` 與 `clientX/clientY` 計算局部座標的功能（畫筆／擦膠／圖釘、`openToolPanel` 錨點、`installLandscapeScrollLock` 觸控方向、`attachTimePicker` 滑鼠拖曳）在 `isForceLandscape()` 下均須套用逆向 90° 旋轉公式：`u = clientY - rect.top`、`v = rect.right - clientX`。
+
+---
+
+## 2026-12-20 — 新增直向鎖定手機專用「模擬橫向模式」切換按鈕（僅限首頁）
+- **Offline Build ID**：`772774cada5c`
+- **功能目標**：讓直向手機在系統開啟「直向鎖定：開啟」的情況下，無須解除鎖定即可點擊首頁（選擇難度／階級頁）右上角對角放大箭嘴按鈕（左下箭嘴 ↙ ＋ 右上箭嘴 ↗）切換成順時針旋轉 90° 的全畫面橫向模式遊玩，並於橫向首頁中透過對應的收合箭嘴按鈕隨時切回直向；遊戲局面內保持原樣不顯示切換按鈕。
+- **修改內容**：
+  - `index.html`：新增 `<div id="stage">` 包裹 `#app`、`#arrest-effect` 與 `#toast`，作為單一旋轉舞台容器。
+  - `assets/symbols.js`：新增 `expand`（左下↙＋右上↗對角展開箭嘴）與 `shrink`（對應向內收合箭嘴）兩組 24×24 線框圖示。
+  - `assets/app.js`：
+    - `DEFAULT_META` 新增持久化選項 `forceLandscape: false`（重置存檔時保留偏好）；實作 `isForceLandscape()`、`isEffectiveLandscape()`、`syncOrientationMode()`、`toggleForceLandscape()` 與 `renderRotateButton()`。
+    - 僅於首頁 `.poster-tools`（右上角 BGM 旁）掛載切換按鈕，直向狀態顯示 `expand`，模擬橫向狀態顯示 `shrink`（遊戲局面 HUD、選線索與局後印章頁不顯示）。
+    - 修正旋轉後的座標與事件邏輯：`attachBoardOverlay()`（畫筆／擦膠游標／圖釘拖放）、`openToolPanel()`（工具列彈窗錨點）、`installLandscapeScrollLock()`（旋轉後滑動方向與外層捲動鎖定）、`attachTimePicker()`（滑鼠拖曳方向）、`cardGesture`（`isLandscape()` 判斷並將 `.arrest-countdown` 掛入 `#stage`），以及避免模擬橫向時誤觸直向 `scrollIntoView`／`window.scrollTo`。
+    - 於 `DOMContentLoaded`、`resize`、`orientationchange` 同步 `syncOrientationMode()`，當手機實際轉橫時自動停用模擬旋轉以防雙重旋轉。
+  - `assets/office.css`：
+    - 導入 `--full-h`、`--vw`、`--vh` 與 `--s-top/right/bottom/left` 抽象安全區域變數；新增 `.poster-tools`、`.rotate-toggle`（預設隱藏，僅於 `@media (orientation: portrait)` 顯示，桌面與實體橫向不顯示）。
+    - 新增完整 `html.force-landscape` 旋轉樣式（`transform: translateX(100vw) rotate(90deg)`），涵蓋主畫面雙欄 `.lobby`、三欄遊戲桌 `.desk`、三欄線索 `.folders`、局後印章、各式彈窗、精簡 120px 時間滾輪、軸線互換後的響應式斷點（如 iPhone SE `375×667` 自動收合 `.roster` 為「名單」按鈕），以及旋轉座標對應的 `touch-action: pan-x` 內層捲動規則。
+  - `office-worker.js`、`assets/app.js`：同步更新離線快取版本至 `772774cada5c`。
 
 ---
 
