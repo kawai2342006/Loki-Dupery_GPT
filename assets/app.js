@@ -296,7 +296,7 @@ function render(){
   const same=APP._lastRenderedScreen===APP.screen && APP._lastRenderedGame===APP.game;
   const sameTile=same&&APP.game&&APP._tile===APP.game.selectedIdx&&APP._state===APP.game.status&&APP._picking===!!APP.game.pendingAbility;
   const y=same?window.scrollY:0;
-  const keep=same?['.roster-list',...(sameTile?['.docket']:[]),'.setup','.leads-screen']:[];
+  const keep=same?['.roster-list',...(sameTile?['.docket']:[]),'.setup','.leads-screen','.stamps-screen']:[];
   const positions=keep.map(sel=>[sel,root.querySelector(sel)?.scrollTop||0]);
   const sameModal=APP.modal&&APP.modal===APP._modal && APP._tab===APP.codexTab;
   const sheetScroll=sameModal?root.querySelector('.modal-sheet')?.scrollTop||0:APP.modal?.scroll||0;
@@ -3134,15 +3134,16 @@ function renderStamps() {
   const run = APP.run;
   if (!ps || !run) return renderHome();
   const isFinalNext = (run.caseIndex + 1) >= run.casesTotal;
-  const hasExistingStamps = run.quirks.length || run.alwaysInPlay.length || run.neverInPlay.length || run.alwaysSuspected.length;
+  const hasExistingStamps = Boolean(run.publicUnrest || run.quirks.length || run.alwaysInPlay.length || run.neverInPlay.length || run.alwaysSuspected.length);
   const cnt = ps.stamps.length;
   const choiceLabel = cnt === 1 ? '唯一抉擇' : cnt === 2 ? '二選一' : '三選一';
 
   return `
   <div class="screen stamps-screen">
     <div class="hero" style="margin-bottom:12px">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
-        <h2 class="hero-title" style="font-size:19px">局後選擇（${choiceLabel}）</h2>
+      <div class="stamps-hero-head">
+        <button type="button" class="btn btn-ghost btn-sm stamps-home-btn" onclick="goHome()" aria-label="返回首頁">${icon('home')} 返回首頁</button>
+        <h2 class="hero-title">局後選擇（${choiceLabel}）</h2>
         ${ps.stageLabel ? `<span class="pill pill-gold">${esc(ps.stageLabel)}</span>` : ''}
       </div>
       <p class="hero-sub">
@@ -3166,12 +3167,15 @@ function renderStamps() {
           : s.kind === 'neg' || s.kind === 'quirk-neg' ? 'pill-neg'
           : 'pill-gold';
         const canPeekRole = Boolean(s.roleId && !s.hidden && ROLES[s.roleId]);
+        const peekQuirkId = !s.hidden && s.oldQuirkId && QUIRKS[s.oldQuirkId]
+          ? s.oldQuirkId
+          : (!s.hidden && s.type === 'remove_quirk' && s.quirkId && QUIRKS[s.quirkId] ? s.quirkId : null);
         return `
           <div class="stamp-card ${cardCls}" role="button" tabindex="0" onclick="choosePostStamp(${idx})">
             <div>
               <div class="stamp-meta-row" style="margin-bottom:10px">
                 <span class="pill ${pillCls}">${esc(s.badge || '印章')}</span>
-                ${canPeekRole ? `<button type="button" class="stamp-info-btn" onclick="event.stopPropagation();openRoleModal('${s.roleId}')">ⓘ 技能</button>` : ''}
+                ${canPeekRole ? `<button type="button" class="stamp-info-btn" data-role-id="${esc(s.roleId)}" onclick="event.stopPropagation();openRoleModal(this.dataset.roleId)">ⓘ 技能</button>` : peekQuirkId ? `<button type="button" class="stamp-info-btn" data-stamp-id="${esc(peekQuirkId)}" onclick="event.stopPropagation();openStampDetailModal('quirk',this.dataset.stampId)">ⓘ 詞條</button>` : ''}
               </div>
               <div class="stamp-top">
                 ${renderStampEmblem(s)}
@@ -3187,13 +3191,30 @@ function renderStamps() {
     </div>
 
     ${hasExistingStamps ? `
-      <div class="card" style="margin-top:4px">
-        <div class="card-title"><span>🔖 本輪已生效印章（供決策參考）</span><span class="muted" style="font-size:11px">${getTotalClueCount(run)}/${MAX_RUN_STAMPS} 個</span></div>
-        <div style="font-size:11.5px;color:var(--ink-dim);display:flex;flex-direction:column;gap:4px">
-          ${run.quirks.length ? `<div>⚡ 混亂統治：${run.quirks.map(q => `<span class="pill ${QUIRKS[q].kind==='pos'?'pill-pos':'pill-neg'}" style="margin:1px 3px 1px 0">${esc(QUIRKS[q].zh)}</span>`).join('')}</div>` : ''}
-          ${run.alwaysInPlay.length ? `<div>👁️ 監視（始終在場）：${run.alwaysInPlay.map(id => `<strong class="cls-${ROLES[id].cls}">${esc(getRoleZh(id))}</strong>`).join('、')}</div>` : ''}
-          ${run.alwaysSuspected.length ? `<div>🔎 懷疑（始終嫌疑）：${run.alwaysSuspected.map(id => `<strong class="cls-${ROLES[id].cls}">${esc(getRoleZh(id))}</strong>`).join('、')}</div>` : ''}
-          ${run.neverInPlay.length ? `<div>🚫 赦免（永不在場）：${run.neverInPlay.map(id => `<strong class="cls-${ROLES[id].cls}">${esc(getRoleZh(id))}</strong>`).join('、')}</div>` : ''}
+      <div class="card stamps-ref-card" style="margin-top:4px">
+        <div class="card-title"><span>🔖 本輪已生效印章（供決策參考）</span><span class="muted" style="font-size:11px">${getTotalClueCount(run)}/${MAX_RUN_STAMPS} 個 · 點擊查看</span></div>
+        <div class="stamps-ref-rows">
+          ${run.publicUnrest ? `<div class="stamps-ref-row"><span class="stamps-ref-label">🔥 民眾騷亂：</span><div class="stamps-ref-items"><button type="button" class="stamp-tray-btn st-unrest" onclick="openStampDetailModal('public_unrest','Public Unrest')">🔥 民眾騷亂</button></div></div>` : ''}
+          ${run.quirks.length ? `<div class="stamps-ref-row"><span class="stamps-ref-label">⚡ 混亂統治：</span><div class="stamps-ref-items">${run.quirks.map(q => {
+            const qObj = QUIRKS[q];
+            if (!qObj) return '';
+            const isChaos = run.chaosQuirks && run.chaosQuirks.includes(q);
+            const cls = qObj.kind === 'pos' ? 'st-quirk-pos' : 'st-quirk-neg';
+            const ico = icon(isChaos ? 'fire' : qObj.kind === 'pos' ? 'eye' : 'bolt');
+            return `<button type="button" class="stamp-tray-btn ${cls}" data-stamp-id="${esc(q)}" onclick="openStampDetailModal('quirk',this.dataset.stampId)">${ico} ${esc(qObj.zh)}</button>`;
+          }).join('')}</div></div>` : ''}
+          ${run.alwaysInPlay.length ? `<div class="stamps-ref-row"><span class="stamps-ref-label">👁️ 監視（始終在場）：</span><div class="stamps-ref-items">${run.alwaysInPlay.map(id => {
+            const r = ROLES[id];
+            return r ? `<button type="button" class="stamp-tray-btn st-role-${r.cls}" data-stamp-id="${esc(id)}" onclick="openStampDetailModal('always_in_play',this.dataset.stampId)">${roleArt(r)} <span class="cls-${r.cls}">${esc(r.zh)}</span></button>` : '';
+          }).join('')}</div></div>` : ''}
+          ${run.alwaysSuspected.length ? `<div class="stamps-ref-row"><span class="stamps-ref-label">🔎 懷疑（始終嫌疑）：</span><div class="stamps-ref-items">${run.alwaysSuspected.map(id => {
+            const r = ROLES[id];
+            return r ? `<button type="button" class="stamp-tray-btn st-role-${r.cls}" data-stamp-id="${esc(id)}" onclick="openStampDetailModal('always_suspected',this.dataset.stampId)">${roleArt(r)} <span class="cls-${r.cls}">${esc(r.zh)}</span></button>` : '';
+          }).join('')}</div></div>` : ''}
+          ${run.neverInPlay.length ? `<div class="stamps-ref-row"><span class="stamps-ref-label">🚫 赦免（永不在場）：</span><div class="stamps-ref-items">${run.neverInPlay.map(id => {
+            const r = ROLES[id];
+            return r ? `<button type="button" class="stamp-tray-btn st-role-${r.cls} st-pardon" data-stamp-id="${esc(id)}" onclick="openStampDetailModal('never_in_play',this.dataset.stampId)">${roleArt(r)} <span class="cls-${r.cls}">${esc(r.zh)}</span></button>` : '';
+          }).join('')}</div></div>` : ''}
         </div>
       </div>
     ` : ''}
@@ -3718,7 +3739,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='772774cada5c';
+const offlineBuild='08ffa40b6f7f';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

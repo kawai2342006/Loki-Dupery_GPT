@@ -19,6 +19,19 @@
 
 ---
 
+## 2026-12-21 — 局後選擇頁新增「返回首頁」按鈕並開放點擊檢視本輪已生效印章詳情
+- **Offline Build ID**：`08ffa40b6f7f`
+- **修改內容**：
+  - `assets/app.js`：
+    - `renderStamps()` 頂部 `.stamps-hero-head` 新增「返回首頁」按鈕（呼叫 `goHome()`，`saveMeta()` 會自動保留當前 `activeRun` 與 `activeStamps`，返回首頁後可由「繼續調查 · 選擇印章」無損回到同一組局後選擇）。
+    - 將底部「本輪已生效印章（供決策參考）」中所有項目（含「民眾騷亂」、「混亂統治」詞條如「敏銳直覺」、「監視／懷疑／赦免」角色印章）改為可點擊的 `.stamp-tray-btn` 按鈕，以 `data-stamp-id` 呼叫 `openStampDetailModal(...)` 開啟詳情彈窗，並補入 `run.publicUnrest` 判斷。
+    - 當局後選項卡為「替換異常」或「撤銷異常」且非隱藏時，右上角同步提供 `ⓘ 詞條` 按鈕直接查看該已知詞條說明（不洩露隨機新詞條）；角色選項卡的 `ⓘ 技能` 亦改用 `data-role-id` 避免引號跳脫問題。
+    - `render()` 的捲動還原清單加入 `.stamps-screen`，於橫向／模擬橫向模式下點開並關閉印章詳情彈窗後維持原捲動位置。
+  - `assets/office.css`：新增 `.stamps-hero-head`、`.stamps-home-btn`、`.stamps-ref-rows` / `.stamps-ref-row` / `.stamps-ref-items` 樣式，並補齊橫向與 `html.force-landscape` 緊湊樣式。
+  - `office-worker.js`、`assets/app.js`：同步更新離線快取版本至 `08ffa40b6f7f`。
+
+---
+
 ## 2026-12-20 — 新增直向鎖定手機專用「模擬橫向模式」切換按鈕（僅限首頁）
 - **Offline Build ID**：`772774cada5c`
 - **功能目標**：讓直向手機在系統開啟「直向鎖定：開啟」的情況下，無須解除鎖定即可點擊首頁（選擇難度／階級頁）右上角對角放大箭嘴按鈕（左下箭嘴 ↙ ＋ 右上箭嘴 ↗）切換成順時針旋轉 90° 的全畫面橫向模式遊玩，並於橫向首頁中透過對應的收合箭嘴按鈕隨時切回直向；遊戲局面內保持原樣不顯示切換按鈕。
