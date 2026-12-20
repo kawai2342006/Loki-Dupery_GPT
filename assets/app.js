@@ -258,6 +258,7 @@ function closeModal(all=false){
   APP.modal=all?null:(APP.modal?.parent||null);
   render();
 }
+let _restoringScrollUntil=0;
 function render(){
   cardGesture.cancel();
   syncTileEffects();
@@ -286,15 +287,17 @@ function render(){
   APP._tile=APP.game?.selectedIdx;
   APP._state=APP.game?.status;
   APP._picking=!!APP.game?.pendingAbility;
-  for(const [sel,top] of positions){const el=root.querySelector(sel);if(el)el.scrollTop=top;}
+  let restoredScroll=false;
+  for(const [sel,top] of positions){const el=root.querySelector(sel);if(el&&top>0){el.scrollTop=top;restoredScroll=true;}}
   if(APP.modal){
     const sheet=root.querySelector('.modal-sheet');
     sheet?.focus({preventScroll:true});
-    if(sheet)sheet.scrollTop=sheetScroll;
+    if(sheet&&sheetScroll>0){sheet.scrollTop=sheetScroll;restoredScroll=true;}
   }else if(hadModal&&APP._returnFocus){
     Array.from(root.querySelectorAll('[onclick]')).find(el=>el.getAttribute('onclick')===APP._returnFocus)?.focus({preventScroll:true});
   }
-  if(window.scrollY!==y) window.scrollTo(0,y);
+  if(window.scrollY!==y){window.scrollTo(0,y);restoredScroll=true;}
+  if(restoredScroll)_restoringScrollUntil=performance.now()+140;
   if(APP.screen==='game'&&APP.game){
     attachBoardOverlay();
     if(APP.modal?.type==='time_picker') attachTimePicker();
@@ -1244,7 +1247,7 @@ document.addEventListener('contextmenu',e=>{
 
 // Direct role-card gestures: double-tap to investigate or 2s hold to arrest any alive unarrested role without pre-selecting it.
 const cardGesture=(()=>{
-  const GAP=360, HOLD=2000, HOLD_ARM=280;
+  const GAP=450, HOLD=2000, HOLD_ARM=280;
   let press=null, first=null, consumed=null;
   const find=e=>e.target.closest?.('[data-card-index]');
   const isLandscape=()=>typeof matchMedia==='function' && matchMedia('(orientation: landscape) and (min-width: 540px)').matches;
@@ -1288,7 +1291,7 @@ const cardGesture=(()=>{
   function inside(p,e){
     const b=p.button.getBoundingClientRect();
     return e.clientX>=b.left && e.clientX<=b.right && e.clientY>=b.top && e.clientY<=b.bottom &&
-      Math.hypot(e.clientX-p.x,e.clientY-p.y)<=14;
+      Math.hypot(e.clientX-p.x,e.clientY-p.y)<=16;
   }
   function finish(p){
     if(!valid(p))return cancel();
@@ -1346,7 +1349,7 @@ const cardGesture=(()=>{
         onTileClick(p.idx);
       }
       document.querySelector(`[data-card-index="${p.idx}"]`)?.classList.add('first-knock');
-      first={game:p.game,idx:p.idx,time:now,kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
+      first={game:p.game,idx:p.idx,time:performance.now(),kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
       return;
     }
     if(p.game.selectedIdx!==p.idx || p.game.confirmArrestIdx!=null){
@@ -1371,6 +1374,19 @@ const cardGesture=(()=>{
   document.addEventListener('pointerout',e=>{
     if(press && e.pointerId===press.id && !press.button.contains(e.relatedTarget))cancel();
   },true);
+  // Only cancel active press on matching pointercancel; ignore stale/unrelated pointercancel so armed double-tap survives DOM replacement.
+  document.addEventListener('pointercancel',e=>{
+    if(press && e.pointerId===press.id)cancel();
+  },true);
+  // Ignore programmatic scroll restoration in render() and unrelated side-panel scrolls (.roster-list / .docket) so Tap 1 never wipes `first`.
+  document.addEventListener('scroll',e=>{
+    if(performance.now()<=_restoringScrollUntil)return;
+    const t=e.target;
+    const affectsBoard=t===document || t===document.documentElement || t===document.body ||
+      (press && t?.contains?.(press.button)) ||
+      (first && t?.contains?.(document.querySelector(`[data-card-index="${first.idx}"]`)));
+    if(affectsBoard)cancel();
+  },true);
   // Ignore only the compatibility click for the exact card already handled above, never other UI buttons.
   document.addEventListener('click',e=>{
     if(consumed && performance.now()<=consumed.until && e.detail!==0){
@@ -1381,7 +1397,7 @@ const cardGesture=(()=>{
       }
     }
   },true);
-  for(const event of ['pointercancel','scroll','visibilitychange','keydown'])
+  for(const event of ['visibilitychange','keydown'])
     document.addEventListener(event,cancel,true);
   for(const event of ['blur','pagehide','resize','orientationchange'])
     window.addEventListener(event,cancel);
@@ -1821,7 +1837,7 @@ function renderSuspectsDrawer(g) {
   },true);
   document.addEventListener('pointerup',e=>{ if(press?.id===e.pointerId) end(); },true);
   document.addEventListener('pointercancel',()=>end(true),true);
-  document.addEventListener('scroll',()=>end(true),true);
+  document.addEventListener('scroll',()=>{if(performance.now()>_restoringScrollUntil)end(true);},true);
   window.addEventListener('blur',()=>end(true));
   document.addEventListener('contextmenu',e=>{ if(find(e)) e.preventDefault(); });
   document.addEventListener('click',e=>{
@@ -3648,7 +3664,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='0cd6b4814457';
+const offlineBuild='284b144d5556';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

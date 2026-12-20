@@ -7,9 +7,21 @@
 ## Key Invariants & Technical Gotchas（接手必讀）
 1. **離線快取版本同步**：任何修改 `index.html`、`assets/*` 後，必須同步更改 `office-worker.js` 第 3 行 `nameOfCache` 與 `assets/app.js` 的 `offlineBuild` 為相同 12 碼雜湊字串，否則 PWA「離線就緒」檢查會判定版本不符。
 2. **橫向防捲動不可吞掉輕點（iOS/Android `touchmove`）**：在 `installLandscapeScrollLock()`（`assets/app.js`）中，**必須**等手指位移達 `DRAG_SLOP`（目前 `10px`）判定為真正拖曳後才呼叫 `e.preventDefault()`；若在 1px 微抖時就 `preventDefault()`，行動瀏覽器會直接取消 `click` 事件，導致技能點選角色、「i」、「×」、嫌疑名單輕點需要連按多次。
-3. **`cardGesture` 的相容 `click` 抑制必須限定同卡**：因 `touchstart.preventDefault()` 在觸控裝置會抑制原本的相容 `click`，`cardGesture` 內的 `click` 攔截器必須只攔截 `consumed.idx` 對應的同一張 `[data-card-index]` 卡片（且排除 `[data-ability-trigger]`），絕不可全域吞掉其他按鈕的 `click`。
+3. **`cardGesture` 的相容 `click` 抑制必須限定同卡，且 `render()` 捲動還原不可清掉 `first`**：因 `touchstart.preventDefault()` 在觸控裝置會抑制原本的相容 `click`，`cardGesture` 內的 `click` 攔截器必須只攔截 `consumed.idx` 對應的同一張 `[data-card-index]` 卡片（且排除 `[data-ability-trigger]`）。同時，`render()` 還原 `.roster-list`/`.docket` `scrollTop` 與 `window.scrollTo` 會排程非同步 `scroll` 事件，故 `cardGesture` 與 `installRosterGestures` 必須檢查 `_restoringScrollUntil` 並只對真正影響棋盤容器的 `scroll` 取消雙擊狀態。
 4. **酒保（Barkeep）與酒鬼（Drunkard）互斥**：兩者絕不可同時出現在 `suspectList` 或 `visibleSuspects`；但酒保在場時仍會把 1 名老實人秘密轉化為 `meta.barkeepCreated = true` 的酒鬼，且即使該酒鬼被逮捕揭露也不得加入 `visibleSuspects`。
 5. **時間標記公平性**：「現時」標記必須一律讀取 `getDisplayedClock(g)`（不得讀取真實 `g.time`），避免在「故障時鐘／破損時鐘」詞條下洩露真實時間。
+
+---
+
+## 2026-12-20 — 修正中局／捲動名單或角色身亡後直接雙擊調查失效之邊界問題
+- **Offline Build ID**：`284b144d5556`
+- **問題根因**：
+  1. **非同步 `scroll` 事件清掉第一下敲門狀態（主要原因）**：當玩家在中局捲動過 `.roster-list`（或直向頁面捲動 `window.scrollY > 0`）後，直接雙擊未選中的角色卡 C 時，第一下會呼叫 `onTileClick(C) → render()` 並執行 `el.scrollTop = top`（或 `window.scrollTo(0, y)`）還原捲動位置；瀏覽器會在下一幀（約 4–16ms 後）非同步觸發 `scroll` 事件，原本的 `document.addEventListener('scroll', cancel, true)` 會立刻捕捉並呼叫 `cancel() → clearFirst()`，把剛記下的第一下敲門 `first` 清空，導致第二下無法觸發調查（長按逮捕因不需於 `pointerdown` 重繪故不受影響）。
+  2. **`render()` 耗時壓縮雙擊視窗與 `pointercancel` 干擾**：先前 `first.time` 於 `render()` 前記錄且 `GAP = 360ms`，中局板面多了擊殺彈孔 SVG／鐵欄／口供後 `render()` 耗時會吃掉視窗；此外無關或舊 DOM 節點的 `pointercancel` 也可能誤清 `first`。
+- **修改內容**：
+  - `assets/app.js`：`render()` 僅於 `top > 0` 時還原捲動位置並標記 `_restoringScrollUntil = performance.now() + 140`；`cardGesture` 的 `scroll` 監聽改為忽略 `_restoringScrollUntil` 期間及非棋盤祖先（如 `.roster-list`／`.docket`）的捲動事件，`pointercancel` 僅在 `press && e.pointerId === press.id` 時取消；將 `GAP` 由 `360ms` 放寬至 `450ms`、改於 `onTileClick()`（`render()`）完成後才記錄 `first.time`，並將 `inside()` 位移容差微調為 `16px`。`installRosterGestures` 的 `scroll` 亦同步加入 `_restoringScrollUntil` 保護。
+  - `office-worker.js`、`assets/app.js`：同步更新離線快取版本至 `284b144d5556`。
+  - **規則提醒**：若場上有「法官」在 10h 後敲響法槌（`judgeLocked === true`），雙擊調查依遊戲規則會暫停，須先逮捕一人解鎖（上方會有紫色提示條）。
 
 ---
 
