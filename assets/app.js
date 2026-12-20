@@ -1232,31 +1232,32 @@ document.addEventListener('contextmenu',e=>{
   window.addEventListener('resize',resetOuterScroll);
 })();
 
-// Only a fresh pointerdown on an already selected role can start a gesture.
+// Direct role-card gestures: double-tap to investigate or 2s hold to arrest any alive unarrested role without pre-selecting it.
 const cardGesture=(()=>{
   const GAP=360, HOLD=2000, HOLD_ARM=280;
   let press=null, first=null, consumedUntil=0;
   const find=e=>e.target.closest?.('[data-card-index]');
+  const isLandscape=()=>typeof matchMedia==='function' && matchMedia('(orientation: landscape) and (min-width: 540px)').matches;
   function eligible(button){
     const g=APP.game;
     if(!button?.isConnected || !g || APP.screen!=='game' || APP.modal ||
        APP.toolMode!=='interact' || g.status!=='playing' || g.pendingAbility ||
-       g.selectedIdx!==Number(button.dataset.cardIndex) || document.hidden) return null;
-    const t=g.board[g.selectedIdx];
+       document.hidden) return null;
+    const idx=Number(button.dataset.cardIndex);
+    const t=g.board[idx];
     if(t?.type!=='role'||t.dead||t.arrested) return null;
     return t.investigated||g.judgeLocked?'arrest':'both';
   }
   function clearFirst(){
     if(!first)return;
     clearTimeout(first.timer);
-    first.button.classList.remove('first-knock');
+    document.querySelector(`[data-card-index="${first.idx}"]`)?.classList.remove('first-knock');
     first=null;
   }
   function stop(){
     if(!press)return;
     clearTimeout(press.timer);
     clearTimeout(press.tick);
-    clearTimeout(press.show);
     clearTimeout(press.arm);
     press.button.classList.remove('holding-arrest');
     press.button.style.removeProperty('--hold-ms');
@@ -1271,7 +1272,7 @@ const cardGesture=(()=>{
     stop();clearFirst();
   }
   function valid(p){
-    return press===p && p.game===APP.game && p.tile===p.game.board[p.game.selectedIdx] &&
+    return press===p && p.game===APP.game && p.tile===p.game.board[p.idx] &&
       eligible(p.button)===p.mode;
   }
   function inside(p,e){
@@ -1283,6 +1284,7 @@ const cardGesture=(()=>{
     if(!valid(p))return cancel();
     markConsumed();
     stop();clearFirst();
+    p.game.selectedIdx=p.idx;
     commitArrest();
   }
   function begin(e){
@@ -1292,28 +1294,23 @@ const cardGesture=(()=>{
     const button=find(e),mode=eligible(button);
     if(!mode || e.button!==0){clearFirst();return;}
     clearTextSelection();
+    const idx=Number(button.dataset.cardIndex);
     const now=performance.now();
-    const second=mode==='both' && first?.button===button && first.kind===e.pointerType && now-first.time<=GAP;
+    const second=mode==='both' && first?.game===APP.game && first.idx===idx && first.kind===e.pointerType && now-first.time<=GAP;
     clearFirst();
-    const p=press={button,mode,second,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
-      game:APP.game,tile:APP.game.board[APP.game.selectedIdx]};
+    const p=press={button,idx,mode,second,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
+      game:APP.game,tile:APP.game.board[idx]};
     const hint=p.hint=document.createElement('div');
     hint.className='arrest-countdown';
     hint.setAttribute('role','status');
     const update=seconds=>{hint.textContent=`逮捕 #${p.tile.addr} · ${seconds} 秒　放手取消`;};
     update(2);
-    if(mode==='arrest'){
-      button.style.setProperty('--hold-ms',`${HOLD}ms`);
+    p.arm=setTimeout(()=>{
+      if(press!==p)return;
+      button.style.setProperty('--hold-ms',`${HOLD-HOLD_ARM}ms`);
       button.classList.add('holding-arrest');
-      p.show=setTimeout(()=>{if(press===p)document.body.appendChild(hint);},160);
-    }else{
-      p.arm=setTimeout(()=>{
-        if(press!==p)return;
-        button.style.setProperty('--hold-ms',`${HOLD-HOLD_ARM}ms`);
-        button.classList.add('holding-arrest');
-        document.body.appendChild(hint);
-      },HOLD_ARM);
-    }
+      document.body.appendChild(hint);
+    },HOLD_ARM);
     p.tick=setTimeout(()=>{if(press===p)update(1);},1000);
     p.timer=setTimeout(()=>{if(press===p)finish(p);},HOLD);
   }
@@ -1325,22 +1322,35 @@ const cardGesture=(()=>{
     if(duration>=HOLD)return finish(p);
     markConsumed();
     stop();
-    if(p.mode!=='both'||duration>=HOLD_ARM){
-      if(p.game.confirmArrestIdx!=null)onTileClick(p.tile.idx);
+    if(duration>=HOLD_ARM){
+      if(p.game.confirmArrestIdx!=null)onTileClick(p.idx);
       return;
     }
-    if(p.second){onInvestigateSelected();return;}
-    if(p.game.confirmArrestIdx!=null){onTileClick(p.tile.idx);return;}
-    p.button.classList.add('first-knock');
-    first={button:p.button,time:now,kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
+    if(p.mode==='both'){
+      if(p.second){
+        p.game.selectedIdx=p.idx;
+        onInvestigateSelected();
+        return;
+      }
+      if(p.game.selectedIdx!==p.idx || p.game.confirmArrestIdx!=null){
+        onTileClick(p.idx);
+      }
+      document.querySelector(`[data-card-index="${p.idx}"]`)?.classList.add('first-knock');
+      first={game:p.game,idx:p.idx,time:now,kind:e.pointerType,timer:setTimeout(clearFirst,GAP)};
+      return;
+    }
+    if(p.game.selectedIdx!==p.idx || p.game.confirmArrestIdx!=null){
+      onTileClick(p.idx);
+    }
   }
   document.addEventListener('pointerdown',begin,true);
-  // Prevent iOS Safari native touch-callout / image-lift / text-selection while holding a selected card.
+  // Prevent iOS Safari native touch-callout / image-lift while keeping portrait board scrolling usable on unselected cards.
   document.addEventListener('touchstart',e=>{
     if(e.touches.length!==1 || e.target.closest?.('[data-ability-trigger]'))return;
     const button=find(e);
-    if(eligible(button)){
-      clearTextSelection();
+    if(!eligible(button))return;
+    clearTextSelection();
+    if(isLandscape() || Number(button.dataset.cardIndex)===APP.game?.selectedIdx){
       e.preventDefault();
     }
   },{passive:false,capture:true});
@@ -2706,7 +2716,7 @@ function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
       <div class="guide-top">${icon('search')}<b>選擇門牌</b></div>
-      <p>找出所有邪惡角色。選中門牌後連敲兩下調查；選中任一角色卡（含未調查）長按 2 秒即可逮捕；點卡片右上角閃電發動技能。</p>
+      <p>找出所有邪惡角色。直接連敲任一未調查門牌兩下即可調查；直接長按任一角色卡（含未調查）2 秒即可逮捕；點卡片右上角閃電發動技能。</p>
       <div class="guide-row">${icon('search')}調查 <b>+2h</b></div>
       <div class="guide-row">${icon('chain')}逮捕 <b>+1h</b></div>
       <small>誤捕通常會扣 2 點聲望。</small>
@@ -3390,9 +3400,9 @@ function renderModal() {
         <div class="codex-item-desc" style="line-height:1.6">
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
           • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
-          • <b>調查（+2h）：</b>先選中門牌，再快速連敲兩下調查。亦可按「調查」。<br>
+          • <b>調查（+2h）：</b>直接快速連敲任一未調查門牌兩下即可調查（無須先選中）。亦可先點選再按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
-          • <b>逮捕（+1h）：</b>選中角色卡後（未調查或已調查皆可），長按同一張卡 2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
+          • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與標記」可按門牌比對線索，點選一項返回棋盤。<br>
           • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片左下角。<br>
@@ -3559,7 +3569,7 @@ window.addEventListener('orientationchange', () => {
 // A repeatable practice case for testing touch controls and offline use.
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
-  return `<div class="demo-action"><p>試玩固定的 3×3 案件。選中門牌後可連敲兩下調查，或直接長按 2 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。可直接連敲任一門牌兩下調查，或直接長按任一角色卡 2 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
     <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button>
     <button class="btn btn-block judge-demo" onclick="startRosterDemo(true)">試看法官開庭</button></div>`;
 }
@@ -3624,7 +3634,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='ed939f4741f9';
+const offlineBuild='2074a0aabcfe';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
