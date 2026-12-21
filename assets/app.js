@@ -242,6 +242,9 @@ function resetAllProgress(){
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
 }
+function isNativeLandscapeLocked(){
+  return Boolean(typeof document!=='undefined' && (document.fullscreenElement || document.webkitFullscreenElement));
+}
 function isForceLandscape(){
   return Boolean(APP?.meta?.forceLandscape && typeof window!=='undefined' && window.innerHeight>window.innerWidth);
 }
@@ -251,12 +254,40 @@ function isEffectiveLandscape(){
 function syncOrientationMode(){
   if(typeof document==='undefined' || !document.documentElement) return false;
   const active=isForceLandscape();
+  const nativeLock=isNativeLandscapeLocked();
   const prev=document.documentElement.classList.contains('force-landscape');
+  const prevNative=document.documentElement.classList.contains('native-landscape-lock');
   document.documentElement.classList.toggle('force-landscape',active);
-  return prev!==active;
+  document.documentElement.classList.toggle('native-landscape-lock',nativeLock);
+  return prev!==active || prevNative!==nativeLock;
 }
-function toggleForceLandscape(){
+async function toggleForceLandscape(){
+  if(isNativeLandscapeLocked()){
+    APP.meta.forceLandscape=false;
+    try{ screen?.orientation?.unlock?.(); }catch{}
+    try{ await (document.exitFullscreen?.() || document.webkitExitFullscreen?.()); }catch{}
+    syncOrientationMode();
+    if(typeof window!=='undefined') window.scrollTo(0,0);
+    saveMeta();
+    render();
+    if(APP.screen==='game') blitDrawBufferToVisible();
+    return;
+  }
   const active=isForceLandscape();
+  if(!active && typeof document!=='undefined' && typeof matchMedia==='function' && matchMedia('(pointer: coarse)').matches && typeof document.documentElement?.requestFullscreen==='function' && typeof screen?.orientation?.lock==='function'){
+    try{
+      await document.documentElement.requestFullscreen();
+      await screen.orientation.lock('landscape');
+      APP.meta.forceLandscape=false;
+      syncOrientationMode();
+      saveMeta();
+      render();
+      if(APP.screen==='game') blitDrawBufferToVisible();
+      return;
+    }catch{
+      try{ if(isNativeLandscapeLocked()) await document.exitFullscreen?.(); }catch{}
+    }
+  }
   APP.meta.forceLandscape=!active;
   syncOrientationMode();
   if(typeof window!=='undefined') window.scrollTo(0,0);
@@ -265,7 +296,7 @@ function toggleForceLandscape(){
   if(APP.screen==='game') blitDrawBufferToVisible();
 }
 function renderRotateButton(extraCls=''){
-  const active=isForceLandscape();
+  const active=isForceLandscape() || isNativeLandscapeLocked();
   const label=active?'返回直向模式':'切換至橫向模式';
   return `<button class="rotate-toggle ${extraCls}" type="button" aria-label="${label}" title="${label}" aria-pressed="${active}" onclick="toggleForceLandscape()">${icon(active?'shrink':'expand')}</button>`;
 }
@@ -3625,6 +3656,7 @@ function updateIosSafeAreaFallback() {
     (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches)
   );
   if (!isStandalone) {
+    root.classList.remove('ios-status-cover');
     root.style.removeProperty('--safe-top');
     return;
   }
@@ -3636,9 +3668,13 @@ function updateIosSafeAreaFallback() {
   document.body.removeChild(probe);
 
   const isPortrait = window.innerHeight > window.innerWidth;
-  if (nativeTop < 4 && isPortrait) {
-    // Fallback for iOS PWA standalone if env() reports 0px
-    root.style.setProperty('--safe-top', window.innerHeight >= 760 ? '54px' : '24px');
+  const maxScreen = Math.max(window.screen?.height || 0, window.screen?.width || 0);
+  const coversStatusBar = isPortrait && maxScreen > 0 && Math.abs(window.innerHeight - maxScreen) < 16;
+  const hasTopInset = nativeTop >= 4 || coversStatusBar;
+  root.classList.toggle('ios-status-cover', hasTopInset);
+  if (nativeTop < 4 && coversStatusBar) {
+    // Fallback for iOS PWA standalone when running edge-to-edge under status bar and env() reports 0px
+    root.style.setProperty('--safe-top', window.innerHeight >= 760 ? '59px' : '24px');
   } else {
     root.style.removeProperty('--safe-top');
   }
@@ -3669,6 +3705,12 @@ window.addEventListener('orientationchange', () => {
     }
     if (APP.screen === 'game') blitDrawBufferToVisible();
   }, 120);
+});
+document.addEventListener('fullscreenchange', () => {
+  if (!isNativeLandscapeLocked()) {
+    try { screen?.orientation?.unlock?.(); } catch {}
+  }
+  if (syncOrientationMode()) render();
 });
 
 // A repeatable practice case for testing touch controls and offline use.
@@ -3739,7 +3781,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='08ffa40b6f7f';
+const offlineBuild='8a1be07214f2';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

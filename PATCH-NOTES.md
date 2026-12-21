@@ -16,6 +16,20 @@
    - `touch-action` 依**物理螢幕座標**判定：在 `html.force-landscape`（順時針旋轉 90°）下，旋轉後的垂直捲動框（`.setup`、`.docket`、`.roster-list`、`.roster-person`、`.toolkit-wrap`、`.modal-sheet`、`.wheel-drum`、`.leads-screen`、`.screen`）**必須**使用 `touch-action: pan-x`（不可用 `pan-y`），否則手指在橫向畫面上下滑動會被鎖死。
    - 安全區域一律經由 `--s-top / --s-right / --s-bottom / --s-left` 轉接（因 `updateIosSafeAreaFallback()` 會於 `<html>` 寫入行內 `--safe-top`），在 `html.force-landscape` 下自動將物理 `--safe-top` 映射至 `--s-left`（避開瀏海／動態島）、物理 `--safe-bottom` 映射至 `--s-right`（避開底部主畫面指示條）。
    - 所有以 `getBoundingClientRect()` 與 `clientX/clientY` 計算局部座標的功能（畫筆／擦膠／圖釘、`openToolPanel` 錨點、`installLandscapeScrollLock` 觸控方向、`attachTimePicker` 滑鼠拖曳）在 `isForceLandscape()` 下均須套用逆向 90° 旋轉公式：`u = clientY - rect.top`、`v = rect.right - clientX`。
+7. **iOS 26 PWA 頂部漸進模糊防護（`#ios-status-guard` 與 `status-bar-style="black"`）**：
+   - 不可將 `apple-mobile-web-app-status-bar-style` 設回 `black-translucent` 或加上 `viewport-fit=cover`，否則 iOS 26 主畫面 PWA 會於物理頂部（同時亦是模擬橫向左側）繪製無法用 CSS 關閉的 Liquid Glass 漸進模糊。
+   - 實體 DOM 元素 `<div id="ios-status-guard">` 置於 `<body>` 下、`#stage` 之外，於 `html.ios-status-cover` 時（既有快取圖示或全螢幕覆蓋狀態列情境）以實心 `var(--bg)` 固定於物理 `top: 0`（在直向與 `html.force-landscape` 皆不可隱藏），以觸發 WebKit 實心頂列偵測並消除模糊。
+
+---
+
+## 2026-12-21 — 消除 iOS 26 頂部／偽橫向左側狀態列模糊，並為 Android 補上原生橫向鎖定支援
+- **Offline Build ID**：`8a1be07214f2`
+- **問題根因**：iOS 26 主畫面 PWA 在 `apple-mobile-web-app-status-bar-style="black-translucent"` ＋ `viewport-fit=cover` 下會強制套用系統級漸進模糊（Liquid Glass status-bar blur），且偽元素 `body::before`（加上 `html.force-landscape` 將其 `display: none`）無法滿足 WebKit 實心頂列條件，導致直向頂部與偽橫向左側邊緣出現模糊。此外，iOS Safari／PWA 並未開放 `screen.orientation.lock()` 系統轉向 API（僅原生 iOS App 如富途牛牛可呼叫 `UIWindowScene.requestGeometryUpdate`），但 Android Chrome／Edge 支援全螢幕原生轉向鎖定。
+- **修改內容**：
+  - `index.html`：將 `apple-mobile-web-app-status-bar-style` 由 `black-translucent` 改為實心不透明 `black` 並移除 `viewport-fit=cover`；於 `<body>` 內、`#stage` 之外新增實體 DOM `<div id="ios-status-guard" aria-hidden="true"></div>`。
+  - `assets/office.css`：以實心固定列 `#ios-status-guard`（在 `html.ios-status-cover` 時顯示，直向與 `html.force-landscape` 皆保留）取代原本的 `body::before` 偽元素；新增 `html.native-landscape-lock .rotate-toggle { display: inline-flex }` 供原生鎖橫時維持收合鈕可見。
+  - `assets/app.js`：`updateIosSafeAreaFallback()` 改為先偵測 `coversStatusBar` 再決定是否套用 `html.ios-status-cover` 與 `--safe-top` 補值（59px 貼合動態島，避免 `content="black"` 出現雙重頂部黑邊）；`toggleForceLandscape()` 在支援全螢幕與 `screen.orientation.lock('landscape')` 的觸控瀏覽器（Android）優先呼叫真系統橫向鎖定，不支援（iOS Safari／PWA）則自動退回 CSS 90° 旋轉，並監聽 `fullscreenchange` 同步按鈕狀態。
+  - `office-worker.js`、`assets/app.js`：同步更新離線快取版本至 `8a1be07214f2`。
 
 ---
 
