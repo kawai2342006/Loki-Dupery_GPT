@@ -1,0 +1,623 @@
+{
+  "source": {
+    "game": "Dupery: A Game of Solo Deduction (Steam AppID 3845070, build 27293185)",
+    "code": "Dupery_Data/Managed/Assembly-CSharp.dll",
+    "assets": "Dupery_Data/sharedassets0.assets (OfficeRegion #1422, RoleSetsGraph, SetsRoleNode)"
+  },
+  "region": {
+    "id": 101,
+    "name": "Office",
+    "roles_in_lead": 39,
+    "roles_from_sets": 22,
+    "min_required_by_class": {
+      "Innocent": 16,
+      "Meddler": 7,
+      "Underling": 7,
+      "Traitor": 4
+    },
+    "forced_end_traitor_cases": 1
+  },
+  "lead_progression": {
+    "base_lead_difficulty": {
+      "1": [
+        0.2,
+        0.7
+      ],
+      "2": [
+        0.22,
+        0.72
+      ],
+      "3": [
+        0.24,
+        0.74
+      ],
+      "4": [
+        0.26,
+        0.76
+      ],
+      "5": [
+        0.28,
+        0.78
+      ],
+      "6": [
+        0.3,
+        0.8
+      ],
+      "7": [
+        0.31,
+        0.81
+      ],
+      "8": [
+        0.32,
+        0.83
+      ],
+      "9": [
+        0.33,
+        0.85
+      ]
+    },
+    "difficulty_mode_offset": {
+      "easy": -0.17,
+      "standard": 0.0,
+      "challenge": 0.15
+    },
+    "lead_difficulty_random_jitter": 0.06,
+    "lead_difficulty_clamp": {
+      "min_floor": 0.0,
+      "max_ceiling": 1.0,
+      "max_floor": 0.7
+    },
+    "syndicate_lead_override": {
+      "cases_delta": -3,
+      "min_cases": 5,
+      "board_size": [
+        4,
+        4
+      ],
+      "min_difficulty_floor": 0.4,
+      "max_difficulty_floor": 0.8
+    },
+    "base_lead_length_range": {
+      "1": [
+        6,
+        7
+      ],
+      "2": [
+        6,
+        7
+      ],
+      "3": [
+        6,
+        8
+      ],
+      "4": [
+        6,
+        8
+      ],
+      "5": [
+        6,
+        8
+      ],
+      "6": [
+        6,
+        9
+      ],
+      "7": [
+        7,
+        9
+      ],
+      "8": [
+        7,
+        9
+      ],
+      "9": [
+        8,
+        10
+      ]
+    },
+    "lead_length_mode_mod": {
+      "easy": "if tier > 5: max -= 1",
+      "standard": "unchanged",
+      "challenge": "min += 1, max += 1"
+    },
+    "starting_board_size": {
+      "easy": "tier >= 7 ? 4x4 : 3x3",
+      "standard": "tier >= 5 ? 4x4 : 3x3",
+      "challenge": "tier >= 3 ? 4x4 : 3x3"
+    },
+    "size_increase_progress": {
+      "easy": "tier >= 5 ? 2 : 3",
+      "standard": "tier >= 3 ? 2 : 3",
+      "challenge": "tier >= 2 ? 2 : 3"
+    },
+    "case_difficulty_formula": "min + (max - min) * (case_index_0based / max(max_case - 1, 1))"
+  },
+  "ratio_generation": {
+    "address_size_from_board": "min = max(6, floor(w * h / 2)), max = w * h - 1",
+    "address_size_narrowing_if_span_gt_2": {
+      "d_lt_0_40": "max = ceil(avg)",
+      "d_0_40_to_0_70": "t = (d - 0.40) / 0.30; min += round((avg - min) * t); max -= round((max - avg) * (1 - t))",
+      "d_ge_0_70": "min = floor(avg)"
+    },
+    "default_classification_bounds": {
+      "Innocent": {
+        "min": 1,
+        "max": 16
+      },
+      "Meddler": {
+        "min": 0,
+        "max": 4
+      },
+      "Underling": {
+        "min": 1,
+        "max": 4
+      },
+      "Traitor": {
+        "min": 0,
+        "max": 1
+      }
+    },
+    "weighted_classification_formula": {
+      "d_lo": "min(d, 0.5)",
+      "d_hi": "max(d - 0.5, 0.0)",
+      "Innocent": {
+        "base": "max(round(N * (0.65 - 0.40*d_lo - 0.14*d_hi)), min_I)",
+        "weight": "0.70 - 0.26*d_lo - 0.30*d_hi"
+      },
+      "Meddler": {
+        "base": "max(round(N * (0.18*d_lo + 0.10*d_hi)), min_M)",
+        "weight": "0.10 + 0.20*d_lo + 0.08*d_hi"
+      },
+      "Underling": {
+        "base": "max(round(N * (0.10 + 0.10*d)), min_U, d > 0.20 ? 2 : 1)",
+        "weight": "0.20 + 0.06*d"
+      },
+      "Traitor": {
+        "base": "max(round(N * (0.12*d_hi)), min_T)",
+        "weight": "0.16*d_hi"
+      }
+    },
+    "fill_slot_score": "round((weight_c * N - count_c) * 100)",
+    "innocent_guard": "if count(other classes with count >= ratio.Innocent) > 1: force add Innocent"
+  },
+  "suspect_list_ratio": {
+    "Innocent": "ratio.Innocent + clamp(total_in_play, 2, 8)",
+    "Meddler": "ratio.Meddler == 0 ? 0 : ratio.Meddler + (d <= 0.20 ? 0 : d <= 0.80 ? 1 : 2)",
+    "Underling": "ratio.Underling + (d <= 0.40 ? 0 : d <= 0.85 ? 1 : 2)",
+    "Traitor": "ratio.Traitor == 0 ? 0 : ratio.Traitor + (d <= 0.50 ? 0 : d <= 0.90 ? 1 : 2)",
+    "fill_order_and_min_extra": [
+      {
+        "class": "Traitor",
+        "min_extra": 0
+      },
+      {
+        "class": "Underling",
+        "min_extra": 1
+      },
+      {
+        "class": "Meddler",
+        "min_extra": 1
+      },
+      {
+        "class": "Innocent",
+        "min_extra": 4
+      }
+    ]
+  },
+  "office_ratio_gc_roles": {
+    "Weatherman": {
+      "type": "VisualClassificationRatioGC",
+      "class": "Meddler",
+      "min_needed": 1,
+      "disguise_constraint": "NEVER_IGNORE"
+    },
+    "Sawbones": {
+      "type": "ClassificationRatioGC",
+      "class": "Underling",
+      "min_needed": 2,
+      "disguise_constraint": "IGNORE_WHEN_LYING"
+    },
+    "Scoundrel": {
+      "type": "ClassificationRatioGC",
+      "class": "Underling",
+      "min_needed": 2,
+      "disguise_constraint": "ALWAYS_IGNORE"
+    },
+    "Recruiter": {
+      "type": "InPlayClassificationRatioGC",
+      "class": "Meddler",
+      "min_needed": 1,
+      "disguise_constraint": "ALWAYS_IGNORE"
+    }
+  },
+  "office_quirks_by_tier": {
+    "T1_note": "FAULTY_CLOCK appears twice in OfficeRegion.initial_quirks asset; deduplicated list has 18 entries.",
+    "initial_quirks_raw": [
+      "EVIL_GAZE",
+      "FAULTY_CLOCK",
+      "DARK_WHISPERS",
+      "PUBLIC_FAVOUR",
+      "SHOT_IN_THE_DARK",
+      "VISIBLE_JUSTICE",
+      "SWIFT_JUSTICE",
+      "DEADLY_AIM",
+      "JEALOUSY",
+      "MISTY_STREETS",
+      "HIDDEN_SMIRK",
+      "RADIO_INTERFERENCE",
+      "MEDICAL_BREAKTHROUGH",
+      "PARANOIA",
+      "DIRTY_COP",
+      "UNHOLY_LAND",
+      "SHRINK",
+      "THAT_SMILE",
+      "FAULTY_CLOCK"
+    ],
+    "tier_up_quirks": {
+      "T2": [
+        "INSIDER_LOYALTY",
+        "OUTSIDER_LOYALTY"
+      ],
+      "T3": [
+        "BROKEN_CLOCK",
+        "BROKEN_RADIO"
+      ],
+      "T4": [
+        "MORTAL_DREAD",
+        "BREACH_OF_TRUST"
+      ],
+      "T5": [
+        "HAUNTED",
+        "SETUP",
+        "TICKING_CLOCK"
+      ],
+      "T6": [
+        "SILENT_ACCOMPLICE",
+        "EVIL_SUSPECTS"
+      ],
+      "T7": [
+        "ANTI_AUTHORITARIANISM"
+      ],
+      "T8": [
+        "BAD_INFLUENCES"
+      ],
+      "T9": [
+        "PERFECT_CRIME"
+      ]
+    }
+  },
+  "office_role_sets": [
+    {
+      "asset_name": "off_set_2",
+      "tier": 1,
+      "prime_suspect_name": "Wedding Woes Set",
+      "lead_title_suffix": "WEDDING WOES",
+      "roles": [
+        "Tailor",
+        "Priest",
+        "Romantic",
+        "Drunkard",
+        "Accountant"
+      ]
+    },
+    {
+      "asset_name": "off_set_3",
+      "tier": 1,
+      "prime_suspect_name": "Helping Hands Set",
+      "lead_title_suffix": "HELPING HANDS",
+      "roles": [
+        "Vigilante",
+        "Stalker",
+        "Conman",
+        "Jinx",
+        "Empath"
+      ]
+    },
+    {
+      "asset_name": "off_set_4",
+      "tier": 1,
+      "prime_suspect_name": "Misty Weather Set",
+      "lead_title_suffix": "MISTY WEATHER",
+      "roles": [
+        "Weatherman",
+        "Partner",
+        "Copycat",
+        "Spectre",
+        "Jinx"
+      ]
+    },
+    {
+      "asset_name": "off_set_5",
+      "tier": 1,
+      "prime_suspect_name": "Obsessed Set",
+      "lead_title_suffix": "THE OBSESSED",
+      "roles": [
+        "Romantic",
+        "Mathematician",
+        "Bounty Hunter",
+        "Casanova",
+        "Serial Killer"
+      ]
+    },
+    {
+      "asset_name": "off_set_7",
+      "tier": 1,
+      "prime_suspect_name": "Deadly Dangers Set",
+      "lead_title_suffix": "DEADLY DANGERS",
+      "roles": [
+        "Vigilante",
+        "Conman",
+        "Surgeon",
+        "Serial Killer",
+        "Hitman"
+      ]
+    },
+    {
+      "asset_name": "off_set_8",
+      "tier": 1,
+      "prime_suspect_name": "Confirmation Set",
+      "lead_title_suffix": "CONFIRMATIONS",
+      "roles": [
+        "Priest",
+        "Clock Maker",
+        "Chatter Box",
+        "Scoundrel",
+        "Judge"
+      ]
+    },
+    {
+      "asset_name": "off_set_9",
+      "tier": 1,
+      "prime_suspect_name": "False Confidence Set",
+      "lead_title_suffix": "FALSE CONFIDENCE",
+      "roles": [
+        "Mathematician",
+        "Blood Hound",
+        "Bounty Hunter",
+        "Barkeep",
+        "Idol"
+      ]
+    },
+    {
+      "asset_name": "off_set_10",
+      "tier": 1,
+      "prime_suspect_name": "Critical Onlookers Set",
+      "lead_title_suffix": "CRITICAL ONLOOKERS",
+      "roles": [
+        "Skeptic",
+        "Empath",
+        "Reporter",
+        "Poisoner",
+        "Critic"
+      ]
+    },
+    {
+      "asset_name": "off_set_11",
+      "tier": 1,
+      "prime_suspect_name": "Calculated Patience Set",
+      "lead_title_suffix": "CALCULATED PATIENCE",
+      "roles": [
+        "Private Eye",
+        "Clock Maker",
+        "Milkman",
+        "Surgeon",
+        "Hitman"
+      ]
+    },
+    {
+      "asset_name": "off_set_12",
+      "tier": 1,
+      "prime_suspect_name": "Twin Terrors Set",
+      "lead_title_suffix": "TWIN TERRORS",
+      "roles": [
+        "Doppelganger",
+        "Copycat",
+        "Stalker",
+        "Wannabe",
+        "Mobster"
+      ]
+    },
+    {
+      "asset_name": "off_set_13",
+      "tier": 1,
+      "prime_suspect_name": "False Positives Set",
+      "lead_title_suffix": "FALSE POSITIVES",
+      "roles": [
+        "Researcher",
+        "Tailor",
+        "Fall Guy",
+        "Poisoner",
+        "Accountant"
+      ]
+    },
+    {
+      "asset_name": "off_set_24",
+      "tier": 1,
+      "prime_suspect_name": "Rumour Set",
+      "lead_title_suffix": "RUMOURS",
+      "roles": [
+        "Therapist",
+        "Gossip",
+        "Mailman",
+        "Mobster",
+        "Scoundrel"
+      ]
+    },
+    {
+      "asset_name": "off_set_15",
+      "tier": 2,
+      "prime_suspect_name": "Lockout Set",
+      "lead_title_suffix": "LOCKOUTS",
+      "roles": [
+        "Wanderer",
+        "Hermit",
+        "Fugitive",
+        "Landlord",
+        "Travel Agent"
+      ]
+    },
+    {
+      "asset_name": "empty_set",
+      "tier": 2,
+      "prime_suspect_name": "Mysterious Set",
+      "lead_title_suffix": "THE UNKNOWN",
+      "roles": []
+    },
+    {
+      "asset_name": "off_set_1",
+      "tier": 3,
+      "prime_suspect_name": "Troubled Minds Set",
+      "lead_title_suffix": "TROUBLED MINDS",
+      "roles": [
+        "Preacher",
+        "Idol",
+        "Kingpin",
+        "Therapist",
+        "Gossip"
+      ]
+    },
+    {
+      "asset_name": "off_set_6",
+      "tier": 3,
+      "prime_suspect_name": "Insecure Set",
+      "lead_title_suffix": "THE INSECURE",
+      "roles": [
+        "Fall Guy",
+        "Wannabe",
+        "Mailman",
+        "Youngster",
+        "Researcher"
+      ]
+    },
+    {
+      "asset_name": "off_set_18",
+      "tier": 4,
+      "prime_suspect_name": "Last Witness Set",
+      "lead_title_suffix": "THE LAST WITNESS",
+      "roles": [
+        "Witness",
+        "Mole",
+        "Iconographer",
+        "Broker",
+        "Cleanup Crew"
+      ]
+    },
+    {
+      "asset_name": "off_set_16",
+      "tier": 5,
+      "prime_suspect_name": "Painted Faces Set",
+      "lead_title_suffix": "PAINTED FACES",
+      "roles": [
+        "Artist",
+        "Plant",
+        "Mythomaniac",
+        "Doppelganger",
+        "Strangler"
+      ]
+    },
+    {
+      "asset_name": "off_set_25",
+      "tier": 5,
+      "prime_suspect_name": "Special Forces Set",
+      "lead_title_suffix": "SPECIAL FORCES",
+      "roles": [
+        "Good Cop",
+        "Bad Cop",
+        "Assassin",
+        "Partner",
+        "Private Eye"
+      ]
+    },
+    {
+      "asset_name": "off_set_14",
+      "tier": 6,
+      "prime_suspect_name": "Looming Dread Set",
+      "lead_title_suffix": "LOOMING DREAD",
+      "roles": [
+        "Preacher",
+        "Critic",
+        "Kingpin",
+        "Recruiter",
+        "Interceptor"
+      ]
+    },
+    {
+      "asset_name": "off_set_17",
+      "tier": 6,
+      "prime_suspect_name": "Telephone Line Set",
+      "lead_title_suffix": "TELEPHONE LINES",
+      "roles": [
+        "Teacher",
+        "Blood Hound",
+        "Chatter Box",
+        "Interceptor",
+        "Librarian"
+      ]
+    },
+    {
+      "asset_name": "off_set_23",
+      "tier": 6,
+      "prime_suspect_name": "Hopeless Set",
+      "lead_title_suffix": "THE HOPELESS",
+      "roles": [
+        "Recruiter",
+        "Drunkard",
+        "Sawbones",
+        "Plant",
+        "Artist"
+      ]
+    },
+    {
+      "asset_name": "off_set_20",
+      "tier": 7,
+      "prime_suspect_name": "Esteemed Set",
+      "lead_title_suffix": "THE ESTEEMED",
+      "roles": [
+        "Gargoyle",
+        "Gentleman",
+        "Belfry",
+        "Maid",
+        "Fearmonger"
+      ]
+    },
+    {
+      "asset_name": "off_set_21",
+      "tier": 7,
+      "prime_suspect_name": "Sharpshooter Set",
+      "lead_title_suffix": "THE SHARPSHOOTER",
+      "roles": [
+        "Gentleman",
+        "Belfry",
+        "Sniper",
+        "Fearmonger",
+        "Alerter"
+      ]
+    },
+    {
+      "asset_name": "off_set_19",
+      "tier": 8,
+      "prime_suspect_name": "Scandal Set",
+      "lead_title_suffix": "SCANDALS",
+      "roles": [
+        "Journalist",
+        "Publisher",
+        "Sawbones",
+        "Detractor",
+        "Smoker"
+      ]
+    },
+    {
+      "asset_name": "off_set_22",
+      "tier": 9,
+      "prime_suspect_name": "Eager Hands Set",
+      "lead_title_suffix": "EAGER HANDS",
+      "roles": [
+        "Mythomaniac",
+        "Scrambler",
+        "Watchmaker",
+        "Charmer",
+        "Politician"
+      ]
+    }
+  ]
+}

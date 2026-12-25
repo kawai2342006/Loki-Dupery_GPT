@@ -191,7 +191,7 @@ const ROLES = {
     id: 'Gargoyle', zh: '石像鬼', cls: 'Innocent', tier: 7, glyph: '🗿',
     ability: false, lies: false, pretends: null, selfConfirm: false, startInvestigated: false, addsClockTower: true,
     desc: '處於嫌疑名單時加入鐘樓。被調查 4 小時後令鐘樓敲響；鐘樓響起時若已調查，公布一個在場邪惡身份。',
-    extra: '說謊或被污染時不觸發額外響鐘，且響鐘時改為公布一個不在場邪惡身份。',
+    extra: '即使說謊或被污染仍會於 4 小時後觸發響鐘；說謊或被污染時，響鐘改為公布一個不在場邪惡身份。',
   },
   'Alerter': {
     id: 'Alerter', zh: '報警人', cls: 'Innocent', tier: 7, glyph: '🚨',
@@ -530,7 +530,7 @@ const START_PRETEND_ROLES = ROLE_LIST.filter(r => r.pretends !== null).map(r => 
 const OFFICE_ROLE_SETS = [
   // T1 (12 sets)
   { id: 'wedding_woes',       tier: 1, zh: '婚禮風波組合', en: 'Wedding Woes Set',       roles: ['Tailor','Priest','Romantic','Drunkard','Accountant'] },
-  { id: 'helping_hands',      tier: 1, zh: '援手相助組合', en: 'Helping Hands Set',      roles: ['Vigilante','Doppelganger','Stalker','Jinx','Conman'] },
+  { id: 'helping_hands',      tier: 1, zh: '援手相助組合', en: 'Helping Hands Set',      roles: ['Vigilante','Empath','Stalker','Jinx','Conman'] },
   { id: 'misty_weather',      tier: 1, zh: '迷霧天氣組合', en: 'Misty Weather Set',      roles: ['Weatherman','Partner','Jinx','Copycat','Spectre'] },
   { id: 'obsessed',           tier: 1, zh: '執念組合',     en: 'Obsessed Set',           roles: ['Romantic','Mathematician','Bounty Hunter','Casanova','Serial Killer'] },
   { id: 'deadly_dangers',     tier: 1, zh: '致命危機組合', en: 'Deadly Dangers Set',     roles: ['Vigilante','Surgeon','Serial Killer','Conman','Hitman'] },
@@ -539,10 +539,11 @@ const OFFICE_ROLE_SETS = [
   { id: 'critical_onlookers', tier: 1, zh: '關鍵旁觀者組合',en: 'Critical Onlookers Set', roles: ['Skeptic','Empath','Reporter','Poisoner','Critic'] },
   { id: 'calculated_patience',tier: 1, zh: '謀定後動組合', en: 'Calculated Patience Set',roles: ['Private Eye','Clock Maker','Milkman','Surgeon','Hitman'] },
   { id: 'twin_terrors',       tier: 1, zh: '雙重恐懼組合', en: 'Twin Terrors Set',       roles: ['Doppelganger','Copycat','Stalker','Wannabe','Mobster'] },
-  { id: 'false_positive',     tier: 1, zh: '錯誤判斷組合', en: 'False Positive Set',     roles: ['Researcher','Tailor','Fall Guy','Poisoner','Accountant'] },
+  { id: 'false_positive',     tier: 1, zh: '錯誤判斷組合', en: 'False Positives Set',    roles: ['Researcher','Tailor','Fall Guy','Poisoner','Accountant'] },
   { id: 'rumour',             tier: 1, zh: '謠言四起組合', en: 'Rumour Set',             roles: ['Therapist','Mailman','Gossip','Mobster','Scoundrel'] },
-  // T2 (1 set)
+  // T2 (2 sets)
   { id: 'lockout',            tier: 2, zh: '封鎖調查組合', en: 'Lockout Set',            roles: ['Hermit','Wanderer','Fugitive','Landlord','Travel Agent'] },
+  { id: 'mysterious',         tier: 2, zh: '神秘組合',     en: 'Mysterious Set',         roles: [] },
   // T3 (2 sets)
   { id: 'insecure',           tier: 3, zh: '不安組合',     en: 'Insecure Set',           roles: ['Mailman','Researcher','Fall Guy','Wannabe','Youngster'] },
   { id: 'troubled_minds',     tier: 3, zh: '煩擾之心組合', en: 'Troubled Minds Set',     roles: ['Therapist','Gossip','Preacher','Idol','Kingpin'] },
@@ -595,9 +596,9 @@ const QUIRKS = {
   'Broken Radio':          { id: 'Broken Radio',          zh: '破損無線電',   tier: 3, kind: 'neg', standard: false, desc: '陣營比例欄所有數值永遠錯誤顯示為 0。' },
 
   'Mortal Dread':          { id: 'Mortal Dread',          zh: '致命恐懼',     tier: 4, kind: 'neg', standard: false, desc: '每當有角色死亡時，若你的聲望不是「糟糕」，失去 1 點聲望。' },
-  'Haunted':               { id: 'Haunted',               zh: '陰魂不散',     tier: 4, kind: 'neg', standard: false, desc: '叛徒即使已經被逮捕或死亡，其被動能力依然持續生效！' },
   'Breach of Trust':       { id: 'Breach of Trust',       zh: '背信棄義',     tier: 4, kind: 'neg', standard: false, desc: '所有自證角色（牧師/鐘錶匠/目擊者/新聞工作者）不會出現在嫌疑名單中。' },
 
+  'Haunted':               { id: 'Haunted',               zh: '陰魂不散',     tier: 5, kind: 'neg', standard: false, desc: '叛徒即使已經被逮捕或死亡，其被動能力依然持續生效！' },
   'Ticking Clock':         { id: 'Ticking Clock',         zh: '滴答作響的時鐘',tier: 5, kind: 'neg', standard: false, desc: '若到達第 24 小時仍未破案，立刻失去 4 點聲望！' },
   'Setup':                 { id: 'Setup',                 zh: '栽贓陷害',     tier: 5, kind: 'neg', standard: false, desc: '替罪羊現在會假扮成一個在場的老實人。' },
 
@@ -617,7 +618,10 @@ const PUBLIC_UNREST_META = {
 };
 
 // Public Unrest trigger threshold: remaining cases before final case (inclusive)
+// Exact OfficeLeadProgressionManager.getPublicUnrestProgress():
+// Easy: never (0) | Standard: T7-T8=3, T9=4 | Challenge: T5-T6=3, T7=4, T8=5, T9=6
 function getPublicUnrestThreshold(mode, tier) {
+  if (mode === 'easy') return 0;
   if (mode === 'standard') {
     if (tier >= 9) return 4;
     if (tier >= 7) return 3;
@@ -625,8 +629,8 @@ function getPublicUnrestThreshold(mode, tier) {
   } else {
     if (tier >= 9) return 6;
     if (tier >= 8) return 5;
-    if (tier >= 6) return 4;
-    if (tier >= 4) return 3;
+    if (tier >= 7) return 4;
+    if (tier >= 5) return 3;
     return 0;
   }
 }
@@ -682,8 +686,8 @@ const TIER_INFO = [
   { tier: 1, title: 'T1 · 初出茅廬', sub: '基礎41角色 · 3×3起手' },
   { tier: 2, title: 'T2 · 封鎖門扉', sub: '解鎖門鎖系4角色 · 內外忠誠' },
   { tier: 3, title: 'T3 · 頭目陰影', sub: '解鎖頭目/傳教士/小孩子 · 破損儀表' },
-  { tier: 4, title: 'T4 · 犯罪現場', sub: '解鎖現場系5角色 · 陰魂/恐懼/背信' },
-  { tier: 5, title: 'T5 · 雙面臥底', sub: '解鎖黑白警/刺客/扼殺者 · 滴答時鐘' },
+  { tier: 4, title: 'T4 · 犯罪現場', sub: '解鎖現場系5角色 · 致命恐懼/背信' },
+  { tier: 5, title: 'T5 · 雙面臥底', sub: '解鎖黑白警/刺客/扼殺者 · 陰魂/滴答時鐘' },
   { tier: 6, title: 'T6 · 招募擾頻', sub: '解鎖招募/擾頻/鋸骨醫/圖書 · 沉默同伙' },
   { tier: 7, title: 'T7 · 鐘樓驚魂', sub: '解鎖鐘樓系6角色 · 反權威主義' },
   { tier: 8, title: 'T8 · 頭條煙霧', sub: '解鎖煙鬼/出版商/記者 · 惡劣影響' },
@@ -1146,6 +1150,409 @@ function isAbilityRoleId(roleId) {
 }
 
 // ============================================================
+// Exact Office Generation Rules (from Assembly-CSharp.dll & sharedassets0.assets)
+// ============================================================
+const OFFICE_REGION_DATA = {
+  regionId: 101,
+  rolesInLead: 39,
+  rolesFromSets: 22,
+  forcedEndTraitorCases: 1,
+  minRequired: { Innocent: 16, Meddler: 7, Underling: 7, Traitor: 4 },
+};
+
+const OFFICE_NON_POOL_QUIRKS = new Set(['Good Intuition']);
+
+const BASE_LEAD_DIFFICULTY = {
+  1: [0.20, 0.70],
+  2: [0.22, 0.72],
+  3: [0.24, 0.74],
+  4: [0.26, 0.76],
+  5: [0.28, 0.78],
+  6: [0.30, 0.80],
+  7: [0.31, 0.81],
+  8: [0.32, 0.83],
+  9: [0.33, 0.85],
+};
+
+const DIFFICULTY_MODE_OFFSET = {
+  easy: -0.17,
+  standard: 0.0,
+  challenge: 0.15,
+};
+
+const BASE_LEAD_LENGTH_RANGE = {
+  1: [6, 7],
+  2: [6, 7],
+  3: [6, 8],
+  4: [6, 8],
+  5: [6, 8],
+  6: [6, 9],
+  7: [7, 9],
+  8: [7, 9],
+  9: [8, 10],
+};
+
+// Exact ClassificationRatioGC / VisualClassificationRatioGC / InPlayClassificationRatioGC rules for Office roles
+const ROLE_RATIO_CONSTRAINTS = {
+  'Weatherman': { type: 'visual', cls: 'Meddler',   min: 1, disguise: 'NEVER_IGNORE' },
+  'Sawbones':   { type: 'class',  cls: 'Underling', min: 2, disguise: 'IGNORE_WHEN_LYING' },
+  'Scoundrel':  { type: 'class',  cls: 'Underling', min: 2, disguise: 'ALWAYS_IGNORE' },
+  'Recruiter':  { type: 'inplay', cls: 'Meddler',   min: 1, disguise: 'ALWAYS_IGNORE' },
+};
+
+// Roles with RoleGenerationMarkers.INVESTIGATION_BLOCKER (4)
+const INVESTIGATION_BLOCKER_ROLES = new Set(['Hermit', 'Fugitive', 'Wanderer', 'Landlord', 'Travel Agent']);
+
+// Roles with RoleData.get_can_be_disguise() == false
+const CANNOT_BE_DISGUISE_ROLES = new Set(['Fall Guy', 'Plant', 'Wannabe']);
+
+function unityRoundToInt(x) {
+  // Unity Mathf.RoundToInt uses round-half-to-even (banker's rounding)
+  const f = Math.floor(x);
+  const diff = x - f;
+  if (Math.abs(diff - 0.5) < 1e-6) {
+    return (f % 2 === 0) ? f : f + 1;
+  }
+  return Math.round(x);
+}
+
+function nextFloat(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function getLeadLengthRange(mode, tier) {
+  const t = Math.max(1, Math.min(9, tier));
+  let [min, max] = BASE_LEAD_LENGTH_RANGE[t] || [6, 7];
+  if (mode === 'easy' && t > 5) {
+    max -= 1;
+  } else if (mode === 'challenge') {
+    min += 1;
+    max += 1;
+  }
+  return [min, max];
+}
+
+function getStartingBoardSize(mode, tier) {
+  if (mode === 'easy') return tier >= 7 ? 4 : 3;
+  if (mode === 'challenge') return tier >= 3 ? 4 : 3;
+  return tier >= 5 ? 4 : 3;
+}
+
+function getSizeIncreaseProgress(mode, tier) {
+  if (mode === 'easy') return tier >= 5 ? 2 : 3;
+  if (mode === 'challenge') return tier >= 2 ? 2 : 3;
+  return tier >= 3 ? 2 : 3;
+}
+
+function getLeadDifficultyRange(mode, tier, applyJitter = true) {
+  const t = Math.max(1, Math.min(9, tier));
+  const [baseMin, baseMax] = BASE_LEAD_DIFFICULTY[t] || [0.20, 0.70];
+  const off = DIFFICULTY_MODE_OFFSET[mode] ?? 0.0;
+  const jitter = applyJitter ? nextFloat(-0.06, 0.06) : 0.0;
+  let min = baseMin + off + jitter;
+  let max = baseMax + off + jitter;
+  if (min < 0.0) min = 0.0;
+  if (max > 1.0) max = 1.0;
+  else if (max < 0.70) max = 0.70;
+  return { min, max };
+}
+
+function getCaseDifficulty01(run) {
+  const range = (run.difficultyRange && typeof run.difficultyRange.min === 'number' && typeof run.difficultyRange.max === 'number')
+    ? run.difficultyRange
+    : getLeadDifficultyRange(run.mode || 'standard', run.tier || 1, false);
+  const idx0 = Math.max(0, (run.caseIndex || 1) - 1);
+  const denom = Math.max((run.casesTotal || 1) - 1, 1);
+  const t = Math.min(1, idx0 / denom);
+  return range.min + (range.max - range.min) * t;
+}
+
+// Mirrors RegionDataSO.createAvailableRoles()
+function buildLeadRolePool(tier, primeRoles = []) {
+  const unlockedSets = shuffle(getUnlockedSets(tier));
+  const pool = new Set(primeRoles.filter(id => ROLES[id] && ROLES[id].tier <= tier));
+
+  // Add sets until reaching rolesFromSets (22)
+  for (const s of unlockedSets) {
+    if (pool.size >= OFFICE_REGION_DATA.rolesFromSets) break;
+    for (const id of s.roles) {
+      if (ROLES[id] && ROLES[id].tier <= tier) pool.add(id);
+    }
+  }
+
+  const unlockedAll = getUnlockedRoles(tier);
+  // Ensure min_required per classification: I >= 16, M >= 7, U >= 7, T >= 4
+  for (const cls of ['Innocent', 'Meddler', 'Underling', 'Traitor']) {
+    const need = OFFICE_REGION_DATA.minRequired[cls] || 0;
+    const avail = shuffle(unlockedAll.filter(id => ROLES[id].cls === cls && !pool.has(id)));
+    let cur = [...pool].filter(id => ROLES[id].cls === cls).length;
+    for (const id of avail) {
+      if (cur >= need) break;
+      pool.add(id);
+      cur++;
+    }
+  }
+
+  // Fill up to rolesInLead (39)
+  const rest = shuffle(unlockedAll.filter(id => !pool.has(id)));
+  for (const id of rest) {
+    if (pool.size >= OFFICE_REGION_DATA.rolesInLead) break;
+    pool.add(id);
+  }
+  return [...pool];
+}
+
+function createRatioBuilder(addrMin, addrMax) {
+  return {
+    addressSize: { min: addrMin, max: addrMax },
+    Innocent:  { min: 1, max: 16, forced: -1 },
+    Meddler:   { min: 0, max: 4,  forced: -1 },
+    Underling: { min: 1, max: 4,  forced: -1 },
+    Traitor:   { min: 0, max: 1,  forced: -1 },
+  };
+}
+
+function builderSetMin(b, cls, val) {
+  b[cls].min = Math.max(b[cls].min, val);
+  b[cls].max = Math.max(b[cls].max, b[cls].min);
+}
+
+function builderSetForced(b, cls, val) {
+  builderSetMin(b, cls, val);
+  b[cls].max = val;
+  b[cls].forced = val;
+}
+
+// Mirrors LeadBoardFactory.updateRatioBuilderFromForcedRoles()
+function applyRatioBuilderConstraints(builder, forcedSuspected, forcedInPlay) {
+  const ipCounts = { Innocent: 0, Meddler: 0, Underling: 0, Traitor: 0 };
+  for (const id of forcedInPlay) {
+    if (ROLES[id]) ipCounts[ROLES[id].cls]++;
+  }
+  builder.addressSize.min = Math.max(builder.addressSize.min, forcedInPlay.length);
+  if (builder.addressSize.min > builder.addressSize.max) {
+    builder.addressSize.max = builder.addressSize.min;
+  }
+  for (const cls of ['Innocent', 'Meddler', 'Underling', 'Traitor']) {
+    if (ipCounts[cls] > 0) builderSetMin(builder, cls, ipCounts[cls]);
+  }
+  // Check GC constraints on forcedSuspected (_is_forced_ip = false)
+  for (const id of forcedSuspected) {
+    const gc = ROLE_RATIO_CONSTRAINTS[id];
+    if (!gc) continue;
+    if (gc.type === 'class' || gc.type === 'visual') {
+      builderSetMin(builder, gc.cls, gc.min);
+    }
+  }
+  // Check GC constraints on forcedInPlay (_is_forced_ip = true)
+  for (const id of forcedInPlay) {
+    const gc = ROLE_RATIO_CONSTRAINTS[id];
+    if (!gc) continue;
+    builderSetMin(builder, gc.cls, gc.min);
+  }
+  return builder;
+}
+
+// Mirrors CaseHelper.getWeightedClassification()
+function getWeightedClassification(d, N, builder) {
+  const dLo = Math.min(d, 0.5);
+  const dHi = Math.max(d - 0.5, 0.0);
+  return {
+    Innocent: {
+      base: Math.max(unityRoundToInt(N * (0.65 - dLo * 0.40 - dHi * 0.14)), builder.Innocent.min),
+      weight: 0.70 - dLo * 0.26 - dHi * 0.30,
+    },
+    Meddler: {
+      base: Math.max(unityRoundToInt(N * (dLo * 0.18 + dHi * 0.10)), builder.Meddler.min),
+      weight: 0.10 + dLo * 0.20 + dHi * 0.08,
+    },
+    Underling: {
+      base: Math.max(unityRoundToInt(N * (0.10 + d * 0.10)), builder.Underling.min, d > 0.20 ? 2 : 1),
+      weight: 0.20 + d * 0.06,
+    },
+    Traitor: {
+      base: Math.max(unityRoundToInt(N * (dHi * 0.12)), builder.Traitor.min),
+      weight: dHi * 0.16,
+    },
+  };
+}
+
+// Mirrors CaseHelper.generateRatio()
+function generateExactRatio(d, builder) {
+  let addrMin = builder.addressSize.min;
+  let addrMax = builder.addressSize.max;
+  if (addrMax - addrMin > 2) {
+    const avg = (addrMin + addrMax) / 2;
+    if (d < 0.40) {
+      addrMax = Math.ceil(avg);
+    } else if (d < 0.70) {
+      const t = (d - 0.40) / 0.30;
+      addrMin += unityRoundToInt((avg - addrMin) * t);
+      addrMax -= unityRoundToInt((addrMax - avg) * (1.0 - t));
+    } else {
+      addrMin = Math.floor(avg);
+    }
+  }
+  if (addrMin > addrMax) addrMin = addrMax;
+  const desiredAddresses = randInt(addrMin, addrMax);
+
+  const classes = ['Innocent', 'Meddler', 'Underling', 'Traitor'];
+  const ratio = {};
+  for (const cls of classes) {
+    if (builder[cls].forced !== -1) ratio[cls] = builder[cls].forced;
+  }
+  let total = Object.values(ratio).reduce((s, v) => s + v, 0);
+  const unforced = classes.filter(c => !(c in ratio));
+  if (unforced.length === 0) return { ratio, desiredAddresses: total };
+
+  if (total >= desiredAddresses) {
+    for (const c of unforced) ratio[c] = 0;
+    if (!ratio.Underling) ratio.Underling = 1;
+    return { ratio, desiredAddresses: Object.values(ratio).reduce((s, v) => s + v, 0) };
+  }
+
+  const weights = getWeightedClassification(d, desiredAddresses, builder);
+  const baseSum = unforced.reduce((s, c) => s + weights[c].base, 0) + total;
+  if (baseSum > builder.addressSize.max) {
+    const excess = baseSum - builder.addressSize.max;
+    if (weights.Innocent) {
+      weights.Innocent.base -= excess;
+      if (weights.Innocent.base < 3) return null;
+    }
+  }
+
+  for (const c of unforced) {
+    const val = Math.min(Math.max(0, weights[c].base), builder[c].max);
+    ratio[c] = val;
+    total += val;
+  }
+
+  const remaining = unforced
+    .filter(c => ratio[c] < builder[c].max)
+    .map(c => ({
+      cls: c,
+      score: unityRoundToInt((weights[c].weight * desiredAddresses - (ratio[c] || 0)) * 100),
+    }));
+
+  let guard = 0;
+  while (total < desiredAddresses && guard++ < 40) {
+    const otherAhead = ['Meddler', 'Underling', 'Traitor'].filter(c => (ratio[c] || 0) >= (ratio.Innocent || 0)).length;
+    let choice = null;
+    if (otherAhead > 1 && (ratio.Innocent || 0) < builder.Innocent.max) {
+      choice = 'Innocent';
+    } else {
+      const positive = remaining.filter(x => x.score > 0);
+      if (positive.length > 0) {
+        choice = pickWeighted(positive.map(x => [x.cls, x.score]));
+      } else if (remaining.length > 0) {
+        choice = pick(remaining).cls;
+      } else {
+        break;
+      }
+    }
+    ratio[choice] = (ratio[choice] || 0) + 1;
+    total += 1;
+    if (ratio[choice] >= builder[choice].max) {
+      ratio[choice] = builder[choice].max;
+      const idx = remaining.findIndex(x => x.cls === choice);
+      if (idx >= 0) remaining.splice(idx, 1);
+    }
+  }
+
+  return { ratio, desiredAddresses: total };
+}
+
+// Mirrors CaseCreation.SuspectListFactory.createSuspectListRatio()
+function createExactSuspectListRatio(d, ratio, quirks) {
+  const totalInPlay = (ratio.Innocent || 0) + (ratio.Meddler || 0) + (ratio.Underling || 0) + (ratio.Traitor || 0);
+  const clampI = Math.max(2, Math.min(8, totalInPlay));
+  const extraM = d <= 0.20 ? 0 : d <= 0.80 ? 1 : 2;
+  const extraU = d <= 0.40 ? 0 : d <= 0.85 ? 1 : 2;
+  const extraT = d <= 0.50 ? 0 : d <= 0.90 ? 1 : 2;
+  const out = {
+    Innocent:  (ratio.Innocent || 0) + clampI,
+    Meddler:   (ratio.Meddler || 0) ? (ratio.Meddler + extraM) : 0,
+    Underling: (ratio.Underling || 0) + extraU,
+    Traitor:   (ratio.Traitor || 0) ? (ratio.Traitor + extraT) : 0,
+  };
+  // Quirks.BadInfluences.onSuspectRatio: adds +1 Underling to suspect list ratio
+  if (quirks && quirks.includes('Bad Influences')) {
+    out.Underling += 1;
+  }
+  return out;
+}
+
+// Mirrors CaseCreation.SuspectListFactory.createSuspectList()
+function buildExactSuspectList(suspectRatio, inPlayRatio, poolByCls, forcedSuspected, quirks, size = 4) {
+  const hasUnholy = quirks.includes('Unholy Land');
+  const hasBreach = quirks.includes('Breach of Trust');
+  const allowTraitor = (inPlayRatio.Traitor || 0) > 0;
+  const list = [];
+  const inSet = new Set();
+
+  const tryAdd = (id, isForced = false) => {
+    if (!id || !ROLES[id]) return false;
+    if (inSet.has(id)) return true;
+    if (hasBreach && ROLES[id].selfConfirm) return false;
+    // Barkeep & Drunkard mutual exclusion
+    if (id === 'Barkeep' && inSet.has('Drunkard')) return false;
+    if (id === 'Drunkard' && inSet.has('Barkeep')) return false;
+    // Doppelganger AvoidSuspectRoleGC(Accountant, Scrambler)
+    if (id === 'Doppelganger' && (inSet.has('Accountant') || inSet.has('Scrambler'))) return false;
+    if ((id === 'Accountant' || id === 'Scrambler') && inSet.has('Doppelganger')) return false;
+    // Preacher requires Traitor; Cleanup Crew requires board >= 4x4 (in tight pools when d <= 0.40, avoid deadlocking Underling slots)
+    if (!isForced && id === 'Preacher' && !allowTraitor) return false;
+    if (!isForced && id === 'Cleanup Crew' && size <= 3) return false;
+    const c = ROLES[id].cls;
+    if (suspectRatio[c] <= 0) return false;
+    list.push(id);
+    inSet.add(id);
+    // Unholy Land: adding Priest also adds Skeptic
+    if (hasUnholy && id === 'Priest' && !inSet.has('Skeptic') && poolByCls.Innocent.includes('Skeptic')) {
+      list.push('Skeptic');
+      inSet.add('Skeptic');
+    }
+    return true;
+  };
+
+  // Step 1: forced_suspected FIRST (prime suspects + alwaysSuspected)
+  // Skip Preacher when Traitor=0 and Cleanup Crew on 3x3 so tight d<=0.40 Underling slots don't deadlock.
+  for (const id of forcedSuspected) {
+    if (!ROLES[id]) continue;
+    if (id === 'Preacher' && !allowTraitor) continue;
+    if (id === 'Cleanup Crew' && size <= 3) continue;
+    const c = ROLES[id].cls;
+    if (suspectRatio[c] > 0) {
+      tryAdd(id, true);
+    }
+  }
+
+  // Step 2: fill in exact game order: Traitor(0), Underling(1), Meddler(1), Innocent(4)
+  const fillOrder = [
+    ['Traitor', 0],
+    ['Underling', 1],
+    ['Meddler', 1],
+    ['Innocent', 4],
+  ];
+  for (const [cls, minExtra] of fillOrder) {
+    const target = suspectRatio[cls] || 0;
+    if (target === 0) continue;
+    let cur = list.filter(id => ROLES[id].cls === cls).length;
+    if (cur >= target) continue;
+    const avail = shuffle(poolByCls[cls].filter(id => !inSet.has(id)));
+    for (const id of avail) {
+      if (cur >= target) break;
+      if (tryAdd(id, false)) {
+        cur = list.filter(x => ROLES[x].cls === cls).length;
+      }
+    }
+    if (cur < Math.min(target, (inPlayRatio[cls] || 0) + minExtra)) return null;
+  }
+
+  return list;
+}
+
+// ============================================================
 // Unlocked Pool & Lead Generation
 // ============================================================
 function getUnlockedRoles(tier) {
@@ -1154,7 +1561,8 @@ function getUnlockedRoles(tier) {
 function getUnlockedQuirks(tier, mode) {
   return QUIRK_LIST.filter(q => {
     if (q.tier > tier) return false;
-    if (mode === 'standard' && !q.standard) return false;
+    if (OFFICE_NON_POOL_QUIRKS.has(q.id)) return false;
+    if ((mode === 'standard' || mode === 'easy') && !q.standard) return false;
     return true;
   }).map(q => q.id);
 }
@@ -1165,6 +1573,7 @@ function getUnlockedSets(tier) {
 function pickWeighted(pairs) {
   // pairs: [[value, weight], ...]
   const total = pairs.reduce((s, p) => s + p[1], 0);
+  if (total <= 0) return pairs[pairs.length - 1][0];
   let r = Math.random() * total;
   for (const [val, w] of pairs) {
     r -= w;
@@ -1174,20 +1583,8 @@ function pickWeighted(pairs) {
 }
 
 function pickCaseCount(mode, tier) {
-  if (mode === 'challenge') {
-    // Challenge Mode: 7–11 cases, higher tier = higher chance of more cases
-    const table = tier <= 2 ? [[7,40],[8,35],[9,18],[10,5],[11,2]]
-                : tier <= 4 ? [[7,22],[8,33],[9,27],[10,13],[11,5]]
-                : tier <= 6 ? [[7,10],[8,22],[9,32],[10,24],[11,12]]
-                : tier <= 8 ? [[7,4],[8,12],[9,26],[10,34],[11,24]]
-                :             [[7,2],[8,6],[9,20],[10,36],[11,36]];
-    return pickWeighted(table);
-  }
-  // Standard Mode: 6–8 cases
-  const table = tier <= 3 ? [[6,45],[7,38],[8,17]]
-              : tier <= 6 ? [[6,25],[7,45],[8,30]]
-              :             [[6,15],[7,40],[8,45]];
-  return pickWeighted(table);
+  const [min, max] = getLeadLengthRange(mode, tier);
+  return randInt(min, max);
 }
 
 function generateLeads(tier, mode) {
@@ -1209,18 +1606,14 @@ function generateLeads(tier, mode) {
   }
 
   const chaosCount = getChaosCount(mode, tier);
-  const negQuirks = QUIRK_LIST.filter(q => q.kind === 'neg' && q.tier <= tier).map(q => q.id);
+  const negQuirks = QUIRK_LIST.filter(q => q.kind === 'neg' && q.tier <= tier && !OFFICE_NON_POOL_QUIRKS.has(q.id)).map(q => q.id);
+  const startSize = getStartingBoardSize(mode, tier);
+  const sizeIncreaseAt = startSize < 4 ? getSizeIncreaseProgress(mode, tier) : 0;
 
   return chosenSets.map((set, idx) => {
     const casesTotal = pickCaseCount(mode, tier);
-    // Challenge Mode: ALL 4x4 directly!
-    // Standard Mode: 3x3 or 4x4 starting leads (3x3 expands to 4x4 after Case 3)
-    let startSize = 4;
-    if (mode === 'standard') {
-      if (tier <= 3) startSize = idx === 2 ? 4 : 3;
-      else if (tier <= 6) startSize = idx === 0 ? 3 : 4;
-      else startSize = idx === 0 && Math.random() < 0.5 ? 3 : 4;
-    }
+    const difficultyRange = getLeadDifficultyRange(mode, tier, true);
+    const leadRoles = buildLeadRolePool(tier, set.roles);
 
     // Reign of Chaos (混亂統治) persistent negative quirks in Challenge Mode
     const chaosQuirks = [];
@@ -1231,13 +1624,7 @@ function generateLeads(tier, mode) {
       const pool = uniq([...highNeg, ...allNeg]);
       for (const q of pool) {
         if (chaosQuirks.length >= chaosCount) break;
-        // Avoid mutually redundant pairs
-        if (q === 'Broken Clock' && chaosQuirks.includes('Faulty Clock')) continue;
-        if (q === 'Faulty Clock' && chaosQuirks.includes('Broken Clock')) continue;
-        if (q === 'Broken Radio' && chaosQuirks.includes('Radio Interference')) continue;
-        if (q === 'Radio Interference' && chaosQuirks.includes('Broken Radio')) continue;
-        if (q === 'Perfect Crime' && chaosQuirks.includes('Evil Suspects')) continue;
-        if (q === 'Evil Suspects' && chaosQuirks.includes('Perfect Crime')) continue;
+        if (isQuirkMutexBlocked(chaosQuirks, q)) continue;
         chaosQuirks.push(q);
       }
     }
@@ -1249,7 +1636,10 @@ function generateLeads(tier, mode) {
       setNameEn: set.en,
       setTier: set.tier,
       primeSuspects: set.roles.slice(),
+      leadRoles,
+      difficultyRange,
       startSize,
+      sizeIncreaseAt,
       casesTotal,
       chaosQuirks,
       mode,
@@ -1267,7 +1657,10 @@ function createRunFromLead(lead) {
     setNameZh: lead.setNameZh,
     setNameEn: lead.setNameEn,
     primeSuspects: lead.primeSuspects.slice(),
+    leadRoles: Array.isArray(lead.leadRoles) ? lead.leadRoles.slice() : buildLeadRolePool(lead.tier, lead.primeSuspects),
+    difficultyRange: lead.difficultyRange ? { ...lead.difficultyRange } : getLeadDifficultyRange(lead.mode, lead.tier, true),
     boardSize: lead.startSize,
+    sizeIncreaseAt: lead.sizeIncreaseAt ?? (lead.startSize < 4 ? getSizeIncreaseProgress(lead.mode, lead.tier) : 0),
     casesTotal: lead.casesTotal,
     caseIndex: 1, // 1..casesTotal
     rep: 5,
@@ -1290,21 +1683,31 @@ function createRunFromLead(lead) {
 function canPretendAs(roleId) {
   const r = ROLES[roleId];
   if (!r) return false;
-  if (roleId === 'Fall Guy') return false;
+  if (CANNOT_BE_DISGUISE_ROLES.has(roleId)) return false;
   if (r.cls === 'Underling' || r.cls === 'Traitor') return false;
   if (START_PRETEND_ROLES.includes(roleId)) return false;
   return true;
 }
 
 function generateCase(run) {
-  const size = run.boardSize;
   const tier = run.tier;
   const mode = run.mode;
+  // Exact board expansion from LeadProgressionManager.getSizeIncreaseProgress()
+  const incAt = run.sizeIncreaseAt ?? getSizeIncreaseProgress(mode, tier);
+  if (!run.isQuickCase && incAt > 0 && run.caseIndex > incAt && run.boardSize < 4) {
+    run.boardSize = 4;
+  }
+  const size = run.boardSize;
   const isFinalCase = run.caseIndex >= run.casesTotal;
   const quirks = run.quirks.slice();
   const hasQ = q => quirks.includes(q);
+  const difficulty01 = getCaseDifficulty01(run);
 
-  const unlocked = getUnlockedRoles(tier).filter(id => !run.neverInPlay.includes(id));
+  // Use lead-specific role pool (RegionDataSO.createAvailableRoles), with legacy fallback
+  const baseLeadRoles = (Array.isArray(run.leadRoles) && run.leadRoles.length > 0)
+    ? run.leadRoles.filter(id => ROLES[id] && ROLES[id].tier <= tier)
+    : getUnlockedRoles(tier);
+  const unlocked = baseLeadRoles.filter(id => !run.neverInPlay.includes(id));
   const breach = hasQ('Breach of Trust');
   const poolByCls = {
     Innocent:  unlocked.filter(id => ROLES[id].cls === 'Innocent'  && !(breach && ROLES[id].selfConfirm)),
@@ -1313,21 +1716,10 @@ function generateCase(run) {
     Traitor:   unlocked.filter(id => ROLES[id].cls === 'Traitor'),
   };
 
-  // Determine Traitor presence
-  // Rare/absent in early standard cases, higher chance in later cases / high tiers, 100% on Final Case
-  let hasTraitor = false;
-  const prog = run.caseIndex / Math.max(1, run.casesTotal);
-  if (isFinalCase) {
-    hasTraitor = true;
-  } else if (mode === 'challenge') {
-    const chance = Math.min(0.85, 0.15 + prog * 0.45 + (tier - 1) * 0.045);
-    hasTraitor = run.caseIndex >= 2 && Math.random() < chance;
-  } else {
-    const chance = run.caseIndex <= 2 ? 0 : Math.min(0.6, (prog - 0.25) * 0.5 + (tier - 1) * 0.035);
-    hasTraitor = size >= 4 && Math.random() < chance;
-  }
-  if (run.alwaysInPlay.some(id => ROLES[id] && ROLES[id].cls === 'Traitor')) hasTraitor = true;
-  if (poolByCls.Traitor.length === 0) hasTraitor = false;
+  // Exact forced traitor rule: forced on final case (forced_end_traitor_cases = 1) or if alwaysInPlay has a Traitor.
+  // Otherwise Traitor presence is determined organically by CaseHelper.generateRatio() (starts naturally at d > 0.50).
+  const forceTraitor = (isFinalCase && poolByCls.Traitor.length > 0)
+    || run.alwaysInPlay.some(id => ROLES[id] && ROLES[id].cls === 'Traitor');
 
   // Prime suspects available for this case
   let activePrime = run.primeSuspects.filter(id =>
@@ -1351,296 +1743,195 @@ function generateCase(run) {
     forcedSuspected = forcedSuspected.filter(id => id !== dropId);
   }
 
-  // Decide location count & target role counts
-  // Check if Clock Tower will be added (any Clock Tower role suspected)
-  // We'll pick roles first, then see if Clock Tower / Cleanup Crew are present!
+  // Match LeadBoardFactory.createCase() retry budget (up to 99 attempts)
   let attempt = 0;
-  while (attempt < 80) {
+  while (attempt < 99) {
     attempt++;
-    const result = tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, forcedSuspected, forcedInPlay, hasTraitor);
+    const result = tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, forcedSuspected, forcedInPlay, forceTraitor, difficulty01, false);
     if (result) return result;
   }
-  // Fallback with relaxed constraints (no forced pairs)
-  return tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, [], [], hasTraitor, true);
+  // Fallback with relaxed constraints (looped so tight boards like 3x3 + Clock Tower always succeed)
+  for (let rTry = 0; rTry < 25; rTry++) {
+    const res = tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, [], [], forceTraitor, difficulty01, true);
+    if (res) return res;
+  }
+  return null;
 }
 
-// Pick balanced empty tile count & Good/Evil role counts
-// Good (Innocent + Meddler): ~65%-75% | Innocent: ~50%-60% | Meddler: 0-3 (mostly 2-3 on 4x4, rare 4)
-// Evil (Underling + Traitor): ~25%-35% | Underling: 2-4 (on 4x4) | Traitor: 0-1 (guaranteed 1 on Final Case)
-// Empty tiles: 1-4 normally on 4x4; 0 empty ONLY possible on hardest high-tier Final Case!
-function pickBalancedCounts(size, locCount, tier, mode, isFinalCase, caseIndex, casesTotal, hasTraitor) {
-  const totalTiles = size * size;
-  const prog = caseIndex / Math.max(1, casesTotal);
-  const isHardestFinal = isFinalCase && ((mode === 'challenge' && tier >= 8) || (tier === 9));
-
-  // 1. Decide Empty Tile Count
-  let emptyCount = 0;
-  if (size === 3) {
-    // 3x3 (9 tiles): 1-2 locs -> 1-2 empty so roleSlots = 6-7 (never 0 empty!)
-    emptyCount = locCount === 1 ? pickWeighted([[1, 75], [2, 25]]) : 1;
-  } else if (size === 4) {
-    // 4x4 (16 tiles): normally 1-4 empty tiles; 0 empty ONLY on hardest Final Case!
-    let weights;
-    if (isHardestFinal) {
-      weights = [[0, 45], [1, 40], [2, 15]];
-    } else if (tier <= 2 && mode === 'standard') {
-      weights = [[2, 20], [3, 45], [4, 35]];
-    } else if (tier <= 4 && mode === 'standard') {
-      weights = [[1, 15], [2, 40], [3, 35], [4, 10]];
-    } else if (mode === 'challenge' && (tier >= 6 || prog >= 0.7)) {
-      weights = [[1, 45], [2, 40], [3, 15]];
-    } else if (mode === 'challenge') {
-      weights = [[1, 22], [2, 42], [3, 28], [4, 8]];
-    } else {
-      weights = [[1, 25], [2, 42], [3, 25], [4, 8]];
-    }
-    emptyCount = pickWeighted(weights);
-    // Keep roleSlots on 4x4 cleanly within 10..15 (or 10..14 when not hardest final)
-    const minRoles = 10;
-    const maxRoles = isHardestFinal ? (totalTiles - locCount) : Math.min(14, totalTiles - locCount - 1);
-    let rSlots = totalTiles - locCount - emptyCount;
-    if (rSlots < minRoles) emptyCount = Math.max(isHardestFinal ? 0 : 1, totalTiles - locCount - minRoles);
-    if (rSlots > maxRoles) emptyCount = totalTiles - locCount - maxRoles;
-  } else {
-    // 5x5 (25 tiles, Quick Case): 2-4 empty (or 0-2 on hardest final)
-    emptyCount = isHardestFinal ? pickWeighted([[0, 35], [1, 40], [2, 25]]) : pickWeighted([[2, 30], [3, 45], [4, 25]]);
-  }
-
-  const roleSlots = totalTiles - locCount - emptyCount;
-
-  // 2. Decide Evil Total (~25%-35% of roleSlots) -> Underling (2-4 on 4x4) + Traitor (0-1)
-  const targetTraitor = hasTraitor ? 1 : 0;
-  let targetEvil;
-  if (size === 3) {
-    targetEvil = 2; // 2/6=33% or 2/7=29%
-  } else {
-    const minEvil = Math.max(targetTraitor + 2, Math.ceil(roleSlots * 0.25)); // guarantees Underlings >= 2 on 4x4!
-    const maxEvil = Math.min(targetTraitor + 4, Math.floor(roleSlots * 0.35 + 0.001)); // caps at ~35% and Underlings <= 4
-    const hiBound = Math.max(minEvil, maxEvil);
-    // Higher tier / challenge / later cases lean slightly toward hiBound within the 25%-35% band
-    const highBias = Math.min(0.75, 0.22 + (mode === 'challenge' ? 0.18 : 0) + (tier - 1) * 0.04 + prog * 0.15);
-    targetEvil = (hiBound > minEvil && Math.random() < highBias) ? hiBound : minEvil;
-  }
-  const targetUnderling = Math.max(1, Math.min(4, targetEvil - targetTraitor));
-  const goodSlots = roleSlots - targetUnderling - targetTraitor;
-
-  // 3. Decide Meddler count (~10%-20% of roleSlots; mostly 2-3 on 4x4, rare 4, 0-1 on 3x3)
-  // Ensure Innocent stays ~50%-60% of roleSlots!
-  let targetMeddler;
-  if (size === 3) {
-    targetMeddler = goodSlots >= 5 ? 1 : pickWeighted([[0, 45], [1, 55]]);
-  } else if (size === 4) {
-    // Allow rare 4 Meddlers only when goodSlots >= 10 (e.g. 14-15 role boards, keeping Innocent >= 6)
-    if (goodSlots <= 7) {
-      targetMeddler = pickWeighted([[1, 35], [2, 65]]);
-    } else if (goodSlots === 8) {
-      targetMeddler = pickWeighted([[1, 15], [2, 62], [3, 23]]);
-    } else if (goodSlots === 9) {
-      targetMeddler = pickWeighted([[2, 55], [3, 45]]);
-    } else {
-      // goodSlots >= 10 (14-15 roles): mostly 2-3, rare 4 (~10% at high tier/challenge)
-      const rare4 = (tier >= 4 || mode === 'challenge') ? 10 : 3;
-      targetMeddler = pickWeighted([[2, 45], [3, 45 - rare4], [4, rare4]]);
-    }
-  } else {
-    targetMeddler = pickWeighted([[2, 25], [3, 55], [4, 20]]);
-  }
-
-  const targetInnocent = goodSlots - targetMeddler;
-  return { emptyCount, roleSlots, targetInnocent, targetMeddler, targetUnderling, targetTraitor };
-}
-
-function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, forcedSuspected, forcedInPlay, hasTraitor, relaxed = false) {
+// Mirrors CaseCreation.LeadBoardFactory.createCase():
+// 1) createRatio() using exact difficulty_01, forced roles & role ClassificationRatioGC
+// 2) createSuspectList() using exact SuspectListFactory.createSuspectListRatio() & fill order
+// 3) createInPlayList() picking in-play roles FROM suspectList matching ratio
+// 4) positionRoles() checking spatial constraints & actual location tiles
+function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, forcedSuspected, forcedInPlay, forceTraitor, difficulty01, relaxed = false) {
   const hasQ = q => quirks.includes(q);
   const totalTiles = size * size;
+  const d = (typeof difficulty01 === 'number') ? difficulty01 : getCaseDifficulty01(run);
 
-  // 1. Pre-estimate counts (re-adjusted once final location count is known!)
-  const initPlan = pickBalancedCounts(size, 1, tier, mode, isFinalCase, run.caseIndex, run.casesTotal, hasTraitor);
-  let targetTraitor = initPlan.targetTraitor;
-  let targetUnderling = initPlan.targetUnderling;
-  let targetMeddler = initPlan.targetMeddler;
+  // 1. Exact Lead.get_case_address_size(): min = max(6, floor(w*h/2)), max = w*h - 1
+  const baseAddrMin = Math.max(6, Math.floor(totalTiles / 2));
+  const baseAddrMax = totalTiles - 1;
+  const builder = createRatioBuilder(baseAddrMin, baseAddrMax);
 
-  // Build in-play role lists respecting unique roles & dependencies
-  const chosen = { Innocent: [], Meddler: [], Underling: [], Traitor: [] };
-  const addRole = (id) => {
-    if (!id || !ROLES[id]) return false;
-    const c = ROLES[id].cls;
-    if (chosen[c].includes(id)) return true;
-    if (hasQ('Breach of Trust') && ROLES[id].selfConfirm) return false;
-    if (ROLES[id].selfConfirm && chosen.Innocent.some(x => ROLES[x].selfConfirm)) return false;
-    if (c === 'Traitor' && chosen.Traitor.length >= 1) return false;
-    if (id === 'Barkeep' && (chosen.Meddler.includes('Drunkard') || forcedSuspected.includes('Drunkard'))) return false;
-    if (id === 'Drunkard' && (chosen.Underling.includes('Barkeep') || forcedSuspected.includes('Barkeep'))) return false;
-    chosen[c].push(id);
-    return true;
-  };
+  // Apply forcedInPlay + role ClassificationRatioGC / VisualClassificationRatioGC / InPlayClassificationRatioGC
+  applyRatioBuilderConstraints(builder, forcedSuspected, forcedInPlay);
 
-  // Prioritize forcedInPlay
-  for (const id of forcedInPlay) addRole(id);
-
-  // Pull ~2-3 roles from forcedSuspected (Prime Suspects!) so the Lead's theme strongly shines!
-  const shPrime = shuffle(forcedSuspected);
-  for (const id of shPrime) {
-    const c = ROLES[id].cls;
-    if (c === 'Traitor' && chosen.Traitor.length < targetTraitor && Math.random() < 0.75) addRole(id);
-    else if (c === 'Underling' && chosen.Underling.length < targetUnderling && Math.random() < 0.7) {
-      if (size === 3 && id === 'Cleanup Crew') continue;
-      if (!hasTraitor && id === 'Preacher') continue;
-      addRole(id);
-    } else if (c === 'Meddler' && chosen.Meddler.length < targetMeddler && Math.random() < 0.65) {
-      addRole(id);
-    } else if (c === 'Innocent' && chosen.Innocent.length < (size === 3 ? 3 : 4) && Math.random() < 0.7) {
-      addRole(id);
-    }
+  // Account for forced location slots (Crime Scene = 1, Clock Tower if forced role requires it, Blood Trace if Cleanup Crew forced)
+  const forcedLocations = new Set(['Crime Scene']);
+  if (forcedInPlay.includes('Cleanup Crew')) forcedLocations.add('Blood Trace');
+  if (forcedSuspected.some(id => CLOCK_TOWER_ROLES.includes(id))) forcedLocations.add('Clock Tower');
+  const maxByLoc = totalTiles - Math.max(1, relaxed ? 2 : forcedLocations.size);
+  builder.addressSize.max = Math.min(builder.addressSize.max, maxByLoc);
+  if (builder.addressSize.min > builder.addressSize.max) {
+    builder.addressSize.min = builder.addressSize.max;
   }
 
-  // Enforce paired dependencies
-  if (chosen.Innocent.includes('Good Cop') && !chosen.Underling.includes('Bad Cop')) {
-    if (poolByCls.Underling.includes('Bad Cop')) addRole('Bad Cop');
-    else chosen.Innocent = chosen.Innocent.filter(x => x !== 'Good Cop');
+  // Final case (forced_end_traitor_cases = 1) or forced traitor in play -> setForced(TRAITOR, 1)
+  if (forceTraitor && poolByCls.Traitor.length > 0) {
+    builderSetForced(builder, 'Traitor', 1);
   }
-  if (chosen.Underling.includes('Bad Cop') && !chosen.Innocent.includes('Good Cop')) {
-    if (poolByCls.Innocent.includes('Good Cop')) addRole('Good Cop');
-    else chosen.Underling = chosen.Underling.filter(x => x !== 'Bad Cop');
-  }
-  if (chosen.Underling.includes('Casanova') && !chosen.Innocent.includes('Romantic')) {
-    if (poolByCls.Innocent.includes('Romantic')) addRole('Romantic');
-    else chosen.Underling = chosen.Underling.filter(x => x !== 'Casanova');
+  if (poolByCls.Traitor.length === 0) {
+    builderSetForced(builder, 'Traitor', 0);
   }
 
-  // Fill Underlings, Traitors, Meddlers
-  const fillClass = (cls, target) => {
-    const avail = shuffle(poolByCls[cls].filter(id => !chosen[cls].includes(id)));
-    for (const id of avail) {
-      if (chosen[cls].length >= target) break;
-      if (size === 3 && id === 'Cleanup Crew') continue;
-      if (!hasTraitor && id === 'Preacher') continue;
-      if (id === 'Casanova' && !chosen.Innocent.includes('Romantic')) continue;
-      if (id === 'Bad Cop' && !chosen.Innocent.includes('Good Cop')) continue;
-      if (id === 'Good Cop' && (!poolByCls.Underling.includes('Bad Cop') || chosen.Underling.length >= targetUnderling)) continue;
-      if (id === 'Sawbones' && targetUnderling < 2) continue;
-      addRole(id);
-      if (id === 'Good Cop') addRole('Bad Cop');
-    }
-  };
-  fillClass('Traitor', targetTraitor);
-  fillClass('Underling', targetUnderling);
-  fillClass('Meddler', targetMeddler);
+  const ratioRes = generateExactRatio(d, builder);
+  if (!ratioRes) return null;
+  const targetRatio = ratioRes.ratio;
+  const targetTotal = (targetRatio.Innocent || 0) + (targetRatio.Meddler || 0) + (targetRatio.Underling || 0) + (targetRatio.Traitor || 0);
+  if (targetTotal < 4 || targetTotal + 1 > totalTiles) return null;
 
-  // Sawbones requires >= 2 underlings
-  if (chosen.Meddler.includes('Sawbones') && chosen.Underling.length < 2) {
-    chosen.Meddler = chosen.Meddler.filter(x => x !== 'Sawbones');
-  }
-  // Ensure at least 1 ability Innocent if Gentleman or Interceptor is in play
-  const needAbilityInnocent = chosen.Innocent.includes('Gentleman') || chosen.Traitor.includes('Interceptor') || chosen.Innocent.includes('Doppelganger');
-  if (needAbilityInnocent && !chosen.Innocent.some(id => ROLES[id].ability && id !== 'Doppelganger')) {
-    const abAvail = shuffle(poolByCls.Innocent.filter(id => ROLES[id].ability && id !== 'Doppelganger' && !chosen.Innocent.includes(id) && id !== 'Good Cop'));
-    if (abAvail.length > 0) addRole(abAvail[0]);
-    else return null;
-  }
+  // 2. Exact SuspectListFactory: retry up to 5 times per ratio (matching attemptLooped(..., 5))
+  const suspectListRatio = createExactSuspectListRatio(d, targetRatio, quirks);
+  let chosen = null;
+  let suspectSet = null;
+  let hasClockTower = false;
+  let hasCleanup = false;
+  let inPlayAll = [];
 
-  // Check locations count & compute final balanced emptyCount + Innocent count!
-  const hasCleanup = chosen.Underling.includes('Cleanup Crew');
-  const allowTraitorTemp = chosen.Traitor.length > 0;
-  const filteredForced = forcedSuspected.filter(id => allowTraitorTemp || ROLES[id].cls !== 'Traitor');
-  const tempSuspects = uniq([...filteredForced, ...chosen.Innocent, ...chosen.Meddler, ...chosen.Underling, ...chosen.Traitor]);
-  const hasClockTower = tempSuspects.some(id => CLOCK_TOWER_ROLES.includes(id));
+  for (let sTry = 0; sTry < 5; sTry++) {
+    const builtSuspects = buildExactSuspectList(suspectListRatio, targetRatio, poolByCls, forcedSuspected, quirks, size);
+    if (!builtSuspects) continue;
 
-  const locCount = 1 + (hasCleanup ? 1 : 0) + (hasClockTower ? 1 : 0);
-  const finalPlan = pickBalancedCounts(size, locCount, tier, mode, isFinalCase, run.caseIndex, run.casesTotal, chosen.Traitor.length > 0);
-  const emptyCount = finalPlan.emptyCount;
-  const roleSlots = totalTiles - locCount - emptyCount;
+    const suspByCls = {
+      Innocent:  builtSuspects.filter(id => ROLES[id].cls === 'Innocent'),
+      Meddler:   builtSuspects.filter(id => ROLES[id].cls === 'Meddler'),
+      Underling: builtSuspects.filter(id => ROLES[id].cls === 'Underling'),
+      Traitor:   builtSuspects.filter(id => ROLES[id].cls === 'Traitor'),
+    };
 
-  // Trim or adjust Meddler/Underling slightly if final roleSlots shifted from initPlan
-  while (chosen.Underling.length > finalPlan.targetUnderling && chosen.Underling.length > (size === 3 ? 1 : 2)) {
-    const rm = chosen.Underling.find(id => id !== 'Bad Cop' && id !== 'Cleanup Crew' && !forcedInPlay.includes(id));
-    if (!rm) break;
-    chosen.Underling = chosen.Underling.filter(x => x !== rm);
-  }
-  while (chosen.Meddler.length > finalPlan.targetMeddler) {
-    const rm = chosen.Meddler.find(id => !forcedInPlay.includes(id));
-    if (!rm) break;
-    chosen.Meddler = chosen.Meddler.filter(x => x !== rm);
-  }
-  if (chosen.Underling.length < finalPlan.targetUnderling) fillClass('Underling', finalPlan.targetUnderling);
-  if (chosen.Meddler.length < finalPlan.targetMeddler) fillClass('Meddler', finalPlan.targetMeddler);
-  if (chosen.Meddler.includes('Sawbones') && chosen.Underling.length < 2) {
-    chosen.Meddler = chosen.Meddler.filter(x => x !== 'Sawbones');
-  }
+    // 3. Pick in-play list from suspectList up to 5 attempts per suspectList
+    for (let ipTry = 0; ipTry < 5; ipTry++) {
+      const cand = { Innocent: [], Meddler: [], Underling: [], Traitor: [] };
+      const addRole = (id) => {
+        if (!id || !ROLES[id] || !builtSuspects.includes(id)) return false;
+        const c = ROLES[id].cls;
+        if (cand[c].includes(id)) return true;
+        if (cand[c].length >= (targetRatio[c] || 0)) return false;
+        if (hasQ('Breach of Trust') && ROLES[id].selfConfirm) return false;
+        if (ROLES[id].selfConfirm && cand.Innocent.some(x => ROLES[x].selfConfirm)) return false;
+        if (id === 'Barkeep' && cand.Meddler.includes('Drunkard')) return false;
+        if (id === 'Drunkard' && cand.Underling.includes('Barkeep')) return false;
+        // Accountant <-> Scrambler AvoidInPlayRoleGC mutual exclusion
+        if (id === 'Accountant' && cand.Traitor.includes('Scrambler')) return false;
+        if (id === 'Scrambler' && cand.Underling.includes('Accountant')) return false;
+        // Travel Agent AvoidInPlayRoleTypeGC(INVESTIGATION_BLOCKER)
+        const candSoFar = [...cand.Innocent, ...cand.Meddler, ...cand.Underling, ...cand.Traitor];
+        if (id === 'Travel Agent' && candSoFar.some(x => INVESTIGATION_BLOCKER_ROLES.has(x))) return false;
+        if (INVESTIGATION_BLOCKER_ROLES.has(id) && cand.Underling.includes('Travel Agent')) return false;
+        if (size === 3 && id === 'Cleanup Crew') return false;
+        // Preacher SuspectRequireRoleGC(Traitor, wanted=2): needs >= 2 Traitors on suspectList (1 in-play + 1 not-in-play)
+        if (id === 'Preacher' && ((targetRatio.Traitor || 0) === 0 || suspByCls.Traitor.length < 2)) return false;
+        if (id === 'Sawbones' && (targetRatio.Underling || 0) < 2) return false;
+        if (id === 'Scoundrel' && (targetRatio.Underling || 0) < 2) return false;
+        if (id === 'Weatherman' && (targetRatio.Meddler || 0) < 1) return false;
+        if (id === 'Recruiter' && (targetRatio.Meddler || 0) < 1) return false;
+        cand[c].push(id);
+        return true;
+      };
 
-  let finalEmpty = emptyCount;
-  let finalRoleSlots = roleSlots;
-  const minNeededSlots = chosen.Innocent.length + chosen.Meddler.length + chosen.Underling.length + chosen.Traitor.length;
-  if (relaxed && minNeededSlots > finalRoleSlots) {
-    finalEmpty = Math.max(0, totalTiles - locCount - Math.max(minNeededSlots, finalRoleSlots));
-    finalRoleSlots = totalTiles - locCount - finalEmpty;
-  }
-
-  const targetInnocent = finalRoleSlots - chosen.Meddler.length - chosen.Underling.length - chosen.Traitor.length;
-  if (targetInnocent < (size === 3 ? 3 : 5)) return null;
-  if (chosen.Innocent.length > targetInnocent) return null;
-
-  fillClass('Innocent', targetInnocent);
-  if (chosen.Innocent.length < targetInnocent) return null;
-
-  // Verify final Good/Evil balance falls cleanly inside target band (65%-75% Good / 25%-35% Evil on 4x4)
-  const totalRoles = chosen.Innocent.length + chosen.Meddler.length + chosen.Underling.length + chosen.Traitor.length;
-  const evilTotal = chosen.Underling.length + chosen.Traitor.length;
-  const evilRatio = evilTotal / totalRoles;
-  if (!relaxed && size === 4 && (evilRatio < 0.24 || evilRatio > 0.365)) return null;
-  const actualEmptyCount = finalEmpty;
-
-  // Enforce >= 1 ability innocent if Strangler / Watchmaker is in play? They can pretend as suspected ability role!
-  // Build full Suspect List (in-play + prime suspects + extra not-in-play roles!)
-  // Rule: If preset ratio has 0 Traitors, NO Traitors appear in the suspect list!
-  const allowTraitorSuspect = chosen.Traitor.length > 0;
-  const inPlayAll = [...chosen.Innocent, ...chosen.Meddler, ...chosen.Underling, ...chosen.Traitor];
-  const suspectSet = new Set(inPlayAll);
-  for (const id of forcedSuspected) {
-    if (hasQ('Breach of Trust') && ROLES[id].selfConfirm) continue;
-    if (!allowTraitorSuspect && ROLES[id].cls === 'Traitor') continue;
-    if (id === 'Drunkard' && suspectSet.has('Barkeep')) continue;
-    if (id === 'Barkeep' && suspectSet.has('Drunkard')) continue;
-    suspectSet.add(id);
-  }
-  // Ensure extra not-in-play roles per classification so Drunkard / Traitors / Preacher / Mailman / Sawbones / Gargoyle have rich choices
-  const ensureNotInPlay = (cls, minExtra, filterFn = null) => {
-    let cur = [...suspectSet].filter(id => ROLES[id].cls === cls && !inPlayAll.includes(id) && (!filterFn || filterFn(id)));
-    const pool = shuffle(poolByCls[cls].filter(id => !suspectSet.has(id) && (!filterFn || filterFn(id))));
-    for (const id of pool) {
-      if (cur.length >= minExtra) break;
-      suspectSet.add(id);
-      cur.push(id);
-    }
-  };
-  ensureNotInPlay('Innocent', size === 3 ? 2 : 4, id => canPretendAs(id));
-  ensureNotInPlay('Meddler', 1, id => canPretendAs(id) && !(id === 'Drunkard' && suspectSet.has('Barkeep')));
-  ensureNotInPlay('Underling', size === 3 ? 1 : 2, id => !(id === 'Barkeep' && suspectSet.has('Drunkard')));
-  if (allowTraitorSuspect) {
-    ensureNotInPlay('Traitor', chosen.Underling.includes('Preacher') ? 2 : 1);
-  }
-  if (suspectSet.has('Barkeep') && suspectSet.has('Drunkard')) return null;
-  // Make sure at least 1 suspected ability role if Strangler or Watchmaker is in play
-  if (chosen.Underling.includes('Strangler') || chosen.Underling.includes('Watchmaker')) {
-    if (![...suspectSet].some(id => ROLES[id].ability && canPretendAs(id))) {
-      const ab = pick(poolByCls.Innocent.filter(id => ROLES[id].ability && !suspectSet.has(id)));
-      if (ab) suspectSet.add(ab);
-    }
-  }
-
-  // Re-check Clock Tower after suspect list finalized!
-  const finalHasClockTower = [...suspectSet].some(id => CLOCK_TOWER_ROLES.includes(id));
-  if (finalHasClockTower !== hasClockTower) {
-    // Only happens if an extra not-in-play role was a Clock Tower role — strip Clock Tower roles from random extras or retry
-    if (!hasClockTower) {
-      for (const id of [...suspectSet]) {
-        if (!inPlayAll.includes(id) && !forcedSuspected.includes(id) && CLOCK_TOWER_ROLES.includes(id)) {
-          suspectSet.delete(id);
-        }
+      let ipOk = true;
+      for (const id of forcedInPlay) {
+        if (!addRole(id)) { ipOk = false; break; }
       }
+      if (!ipOk) continue;
+
+      // Enforce paired dependencies for already-added forced roles
+      if (cand.Innocent.includes('Good Cop') && !cand.Underling.includes('Bad Cop')) {
+        if (!addRole('Bad Cop')) continue;
+      }
+      if (cand.Underling.includes('Bad Cop') && !cand.Innocent.includes('Good Cop')) {
+        if (!addRole('Good Cop')) continue;
+      }
+      if (cand.Underling.includes('Casanova') && !cand.Innocent.includes('Romantic')) {
+        if (!addRole('Romantic')) continue;
+      }
+
+      const fillFromSusp = (cls) => {
+        const target = targetRatio[cls] || 0;
+        const avail = shuffle(suspByCls[cls].filter(id => !cand[cls].includes(id)));
+        for (const id of avail) {
+          if (cand[cls].length >= target) break;
+          if (id === 'Casanova' && !cand.Innocent.includes('Romantic')) continue;
+          if (id === 'Bad Cop' && !cand.Innocent.includes('Good Cop')) continue;
+          if (id === 'Good Cop' && (cand.Underling.includes('Bad Cop') ? false : (!suspByCls.Underling.includes('Bad Cop') || cand.Underling.length >= (targetRatio.Underling || 0)))) continue;
+          if (addRole(id) && id === 'Good Cop') {
+            if (!addRole('Bad Cop')) {
+              cand.Innocent = cand.Innocent.filter(x => x !== 'Good Cop');
+            }
+          }
+        }
+      };
+
+      fillFromSusp('Traitor');
+      fillFromSusp('Underling');
+      fillFromSusp('Meddler');
+      fillFromSusp('Innocent');
+
+      if (
+        cand.Innocent.length !== (targetRatio.Innocent || 0) ||
+        cand.Meddler.length !== (targetRatio.Meddler || 0) ||
+        cand.Underling.length !== (targetRatio.Underling || 0) ||
+        cand.Traitor.length !== (targetRatio.Traitor || 0)
+      ) continue;
+
+      // Verify Sawbones / Scoundrel / Weatherman / Recruiter constraints
+      if (cand.Meddler.includes('Sawbones') && cand.Underling.length < 2) continue;
+      if (cand.Underling.includes('Scoundrel') && cand.Underling.length < 2) continue;
+      if (cand.Innocent.includes('Weatherman') && cand.Meddler.length < 1) continue;
+      if (cand.Traitor.includes('Recruiter') && cand.Meddler.length < 1) continue;
+
+      // Ensure at least 1 ability Innocent if Gentleman / Interceptor / Doppelganger is in play
+      const needAb = cand.Innocent.includes('Gentleman') || cand.Traitor.includes('Interceptor') || cand.Innocent.includes('Doppelganger');
+      if (needAb && !cand.Innocent.some(id => ROLES[id].ability && id !== 'Doppelganger')) continue;
+
+      // InPlayRequireRoleGC(HAS_ABILITY, 1): Accountant, Scrambler, Charmer, Watchmaker require >= 1 ability role in play
+      const candAll = [...cand.Innocent, ...cand.Meddler, ...cand.Underling, ...cand.Traitor];
+      const needAnyAb = cand.Underling.includes('Accountant') || cand.Traitor.includes('Scrambler') || cand.Underling.includes('Charmer') || cand.Underling.includes('Watchmaker');
+      if (needAnyAb && !candAll.some(id => ROLES[id].ability)) continue;
+
+      // Ensure at least 1 suspected ability role if Strangler or Watchmaker is in play
+      if ((cand.Underling.includes('Strangler') || cand.Underling.includes('Watchmaker')) &&
+          !builtSuspects.some(id => ROLES[id].ability && canPretendAs(id))) continue;
+
+      const candCleanup = cand.Underling.includes('Cleanup Crew');
+      const candClock = builtSuspects.some(id => CLOCK_TOWER_ROLES.includes(id));
+      const candLocCount = 1 + (candCleanup ? 1 : 0) + (candClock ? 1 : 0);
+      if (candAll.length + candLocCount > totalTiles) continue;
+
+      chosen = cand;
+      suspectSet = new Set(builtSuspects);
+      hasCleanup = candCleanup;
+      hasClockTower = candClock;
+      inPlayAll = candAll;
+      break;
     }
-    if ([...suspectSet].some(id => CLOCK_TOWER_ROLES.includes(id)) !== hasClockTower) return null;
+    if (chosen) break;
   }
+
+  if (!chosen || !suspectSet) return null;
+  const locCount = 1 + (hasCleanup ? 1 : 0) + (hasClockTower ? 1 : 0);
+  const actualEmptyCount = totalTiles - locCount - inPlayAll.length;
+  if (actualEmptyCount < 0) return null;
 
   // 2. Place Locations, Empty Tiles & Roles on the grid satisfying ALL spatial constraints!
   const boardLayout = placeBoardEntities(size, inPlayAll, hasClockTower, hasCleanup, hasQ('Evil Gaze'), relaxed, actualEmptyCount);
@@ -1724,9 +2015,14 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     fearRings: 0,
     trueRatio,
     displayRatio: { ...trueRatio },
+    suspectListRatio,
+    difficulty01: d,
     judgeLocked: false,
+    judgeTriggerOdds: 30,
+    judgeCheckHour: 10,
     jinxObscureNext: false,
-    maidTaintQueue: 0,
+    jinxFired: false,
+    maidTaintNext: false,
     shotInTheDarkUsed: false,
     status: 'playing', // 'playing' | 'won' | 'lost'
     revealAll: false,
@@ -1942,17 +2238,42 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   const inPlayRoleIds = roleTiles.map(t => t.realRole);
   const notInPlaySuspects = state.suspectList.filter(id => !inPlayRoleIds.includes(id));
 
-  // Helper to filter valid disguise targets for tile `t`
+  // Helper mirroring RoleData.checkForDisguises() + RoleGenerationConstraints.validateDisguise()
+  const validateDisguiseCandidate = (tile, id, ignoreConstraints = false) => {
+    if (!canPretendAs(id)) return false;
+    if (ignoreConstraints) return true;
+    const isLying = isActingLying(tile);
+    // Gentleman: PositionRoleGC(Innocent + HAS_ABILITY, ADJACENT, NEVER_IGNORE)
+    if (id === 'Gentleman') {
+      const adj = getAdjacentRoles(state, tile.idx);
+      if (!adj.some(nb => nb.realClass === 'Innocent' && ROLES[nb.realRole].ability)) return false;
+    }
+    // Weatherman: VisualClassificationRatioGC(Meddler, min=1, NEVER_IGNORE)
+    if (id === 'Weatherman' && (state.trueRatio.Meddler || 0) < 1) return false;
+    // Hermit / Stalker: PositionRoleGC(SURROUNDING, NEVER_IGNORE, wanted=1)
+    if (id === 'Hermit' || id === 'Stalker') {
+      if (getSurroundingRoles(state, tile.idx).length < 1) return false;
+    }
+    // Romantic: RomanticGC.validateDisguise() -> adjacent Innocent (+ surrounding Casanova if Casanova is in play)
+    if (id === 'Romantic') {
+      const adjInnos = getAdjacentRoles(state, tile.idx).filter(nb => nb.realClass === 'Innocent');
+      if (adjInnos.length === 0) return false;
+      const cas = roleTiles.find(x => x.realRole === 'Casanova');
+      if (cas && !adjInnos.some(nb => isSurrounding(cas.idx, nb.idx, size))) return false;
+    }
+    // Doppelganger: InPlayRequireRoleGC(Innocent + HAS_ABILITY, NEVER_IGNORE)
+    if (id === 'Doppelganger') {
+      if (!roleTiles.some(nb => nb.idx !== tile.idx && nb.realClass === 'Innocent' && ROLES[nb.realRole].ability && nb.realRole !== 'Doppelganger')) return false;
+    }
+    // Sawbones: ClassificationRatioGC(Underling, min=2, IGNORE_WHEN_LYING)
+    if (id === 'Sawbones' && !isLying && (state.trueRatio.Underling || 0) < 2) return false;
+    return true;
+  };
   const validDisguises = (tile, candidates) => {
-    return candidates.filter(id => {
-      if (!canPretendAs(id)) return false;
-      // Gentleman constraint must hold even for pretenders (v1.0.14)
-      if (id === 'Gentleman') {
-        const adj = getAdjacentRoles(state, tile.idx);
-        if (!adj.some(nb => nb.realClass === 'Innocent' && ROLES[nb.realRole].ability)) return false;
-      }
-      return true;
-    });
+    const strict = candidates.filter(id => validateDisguiseCandidate(tile, id, false));
+    if (strict.length > 0) return strict;
+    // Exact RoleData.checkForDisguises() fallback when all candidates are vetoed
+    return candidates.filter(id => validateDisguiseCandidate(tile, id, true));
   };
 
   // Unholy Land: Priest lies and pretends to be Skeptic
@@ -2040,7 +2361,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     }
   }
 
-  // Plant: lies & pretends to be a role that an Underling or Traitor is pretending to be!
+  // Plant: onDisguiseSet copies an evil disguiser's visual role with disguise.setTainted(true)
   const plantTile = roleTiles.find(t => t.realRole === 'Plant');
   if (plantTile) {
     const evilDisguises = uniq(roleTiles
@@ -2049,6 +2370,7 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     if (evilDisguises.length > 0) {
       plantTile.pretends = true;
       plantTile.shownRole = pick(evilDisguises);
+      plantTile.appearanceTainted = true;
       plantTile.meta.plantDisguise = plantTile.shownRole;
     } else {
       plantTile.pretends = false;
@@ -2093,14 +2415,16 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
     }
   }
 
-  // Clock Tower schedule
+  // Clock Tower schedule (ClockTower.ctor picks 1..23; Gentleman.onRoundStartAction moves ring <= 3 to 4..6)
   if (state.hasClockTower) {
     const hasFear = roleTiles.some(t => t.realRole === 'Fearmonger');
     const hasGent = roleTiles.some(t => t.realRole === 'Gentleman' || t.shownRole === 'Gentleman');
     if (hasFear) {
       state.clockSchedule = [6, 12, 18, 24, 30];
     } else {
-      state.clockSchedule = [randInt(hasGent ? 4 : 1, 23)];
+      let firstRing = randInt(1, 23);
+      if (hasGent && firstRing <= 3) firstRing = randInt(4, 6);
+      state.clockSchedule = [firstRing];
     }
   }
 
@@ -2108,14 +2432,13 @@ function tryBuildCase(run, size, tier, mode, isFinalCase, quirks, poolByCls, for
   if (hasQ('Broken Radio')) {
     state.displayRatio = { Innocent: 0, Meddler: 0, Underling: 0, Traitor: 0 };
   } else if (hasQ('Radio Interference')) {
+    // Exact Quirks.RadioInterference.onVisualRatioCreation(): ONLY picks among categories with count > 0
     const keys = ['Innocent', 'Meddler', 'Underling', 'Traitor'];
-    const decOpts = keys.filter(k => state.trueRatio[k] >= 1);
-    const decKey = pick(decOpts);
-    const incKey = pick(keys.filter(k => k !== decKey));
+    const nonZero = shuffle(keys.filter(k => state.trueRatio[k] > 0));
     state.displayRatio = { ...state.trueRatio };
-    if (decKey && incKey) {
-      state.displayRatio[decKey] -= 1;
-      state.displayRatio[incKey] += 1;
+    if (nonZero.length >= 2) {
+      state.displayRatio[nonZero[0]] += 1;
+      state.displayRatio[nonZero[1]] -= 1;
     }
   }
 
@@ -2184,6 +2507,9 @@ function placeBoardEntities(size, roleIds, hasClockTower, hasCleanup, evilGaze, 
   const hasSK = roleIds.includes('Serial Killer');
   const hasIdol = roleIds.includes('Idol');
   const hasDetractor = roleIds.includes('Detractor');
+  const hasKingpin = roleIds.includes('Kingpin');
+  const hasHermit = roleIds.includes('Hermit');
+  const hasStalker = roleIds.includes('Stalker');
   const hasGentleman = roleIds.includes('Gentleman');
   const hasInterceptor = roleIds.includes('Interceptor');
 
@@ -2232,12 +2558,12 @@ function placeBoardEntities(size, roleIds, hasClockTower, hasCleanup, evilGaze, 
       if (!ok) continue;
     }
 
-    // Serial Killer: adjacent to >= 1 Good role
+    // Serial Killer: PositionRoleGC(INNOCENT, ADJACENT, wanted=1)
     if (hasSK) {
       const skIdx = findRole('Serial Killer');
       let ok = false;
       for (let i = 0; i < total; i++) {
-        if (arr[i].type === 'role' && CLASS_META[ROLES[arr[i].roleId].cls].defaultAlign === 'good' && isAdjacent(skIdx, i, size)) {
+        if (arr[i].type === 'role' && ROLES[arr[i].roleId].cls === 'Innocent' && isAdjacent(skIdx, i, size)) {
           ok = true; break;
         }
       }
@@ -2256,14 +2582,45 @@ function placeBoardEntities(size, roleIds, hasClockTower, hasCleanup, evilGaze, 
       if (!ok) continue;
     }
 
-    // Detractor: adjacent to >= 1 Innocent
+    // Detractor: TWO PositionRoleGCs -> >= 1 adjacent Innocent AND >= 1 non-adjacent Innocent
     if (hasDetractor) {
       const dIdx = findRole('Detractor');
+      let hasAdj = false, hasNonAdj = false;
+      for (let i = 0; i < total; i++) {
+        if (arr[i].type === 'role' && i !== dIdx && ROLES[arr[i].roleId].cls === 'Innocent') {
+          if (isAdjacent(dIdx, i, size)) hasAdj = true;
+          else hasNonAdj = true;
+        }
+      }
+      if (!hasAdj || !hasNonAdj) continue;
+    }
+
+    // Kingpin: PositionRoleGC(INNOCENT, SURROUNDING, wanted=1)
+    if (hasKingpin) {
+      const kIdx = findRole('Kingpin');
       let ok = false;
       for (let i = 0; i < total; i++) {
-        if (arr[i].type === 'role' && ROLES[arr[i].roleId].cls === 'Innocent' && isAdjacent(dIdx, i, size)) {
+        if (arr[i].type === 'role' && ROLES[arr[i].roleId].cls === 'Innocent' && isSurrounding(kIdx, i, size)) {
           ok = true; break;
         }
+      }
+      if (!ok) continue;
+    }
+
+    // Hermit & Stalker: PositionRoleGC(SURROUNDING, NEVER_IGNORE, wanted=1)
+    if (hasHermit) {
+      const hIdx = findRole('Hermit');
+      let ok = false;
+      for (let i = 0; i < total; i++) {
+        if (arr[i].type === 'role' && i !== hIdx && isSurrounding(hIdx, i, size)) { ok = true; break; }
+      }
+      if (!ok) continue;
+    }
+    if (hasStalker) {
+      const stIdx = findRole('Stalker');
+      let ok = false;
+      for (let i = 0; i < total; i++) {
+        if (arr[i].type === 'role' && i !== stIdx && isSurrounding(stIdx, i, size)) { ok = true; break; }
       }
       if (!ok) continue;
     }
@@ -2773,9 +3130,10 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
     if (!lying) {
       pushAnnouncement(tile, truthMsg, state.time, [], truthMsg, false);
     } else {
-      const cands = [];
-      for (let d = -6; d <= 6; d++) { if (d !== 0 && sum + d >= 0) cands.push(sum + d); }
-      pushAnnouncement(tile, fmtSpeech('iconographer.count', { n: pick(cands) }), state.time, [], truthMsg, true);
+      // Exact Iconographer.generateInfoString(): delta = Random.Next(1, 6), subtract only if sum >= delta
+      const delta = randInt(1, 5);
+      const fake = (sum >= delta && Math.random() < 0.5) ? (sum - delta) : (sum + delta);
+      pushAnnouncement(tile, fmtSpeech('iconographer.count', { n: fake }), state.time, [], truthMsg, true);
     }
   }
   else if (role === 'Witness') {
@@ -2811,7 +3169,9 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
     triggerLibrarianNext(state, tile);
   }
   else if (role === 'Gargoyle') {
-    if (!lying && state.hasClockTower) {
+    // Exact Gargoyle.onInvestigationAction(): adds ring at payload.hour_passed + 6
+    // (which equals post-investigation state.time + 4, and triggers EVEN WHEN lying or tainted!)
+    if (state.hasClockTower) {
       const ringAt = state.time + 4;
       if (!state.clockSchedule.includes(ringAt)) {
         state.clockSchedule.push(ringAt);
@@ -2984,10 +3344,10 @@ function ringClockTower(state, hour, forcedExtra = false) {
     }
   }
 
-  // 3. Maid
+  // 3. Maid (non-stacking boolean Maid.taint_next = true)
   const maid = roles.find(t => t.realRole === 'Maid' && !t.dead && !t.arrested && !t.tainted);
   if (maid) {
-    state.maidTaintQueue++;
+    state.maidTaintNext = true;
   }
 
   // 4. Gentleman (investigated & alive)
@@ -3063,15 +3423,23 @@ function advanceTime(state, hours) {
 
     const roles = getRoleTiles(state);
 
-    // 2. Hitman: every 4 hours
+    // 2. Hitman: every 4 hours; exact weighted targeting when Deadly Aim is inactive (I/M=20, U=5, T=1)
     if (h % 4 === 0 && isTraitorActive(state, 'Hitman')) {
       const hitman = roles.find(t => t.realRole === 'Hitman');
       let targets = roles.filter(t => !t.investigated && !t.dead && !t.arrested && t.idx !== hitman.idx);
       if (hasQuirk(state, 'Deadly Aim')) {
         targets = targets.filter(t => t.alignment === 'good');
-      }
-      if (targets.length > 0) {
-        killRole(state, pick(targets), '職業殺手', hitman);
+        if (targets.length > 0) {
+          killRole(state, pick(targets), '職業殺手', hitman);
+          if (state.status !== 'playing') return;
+        }
+      } else if (targets.length > 0) {
+        const weighted = targets.map(t => {
+          const w = (t.realClass === 'Innocent' || t.realClass === 'Meddler') ? 20
+                  : (t.realClass === 'Underling') ? 5 : 1;
+          return [t, w];
+        });
+        killRole(state, pickWeighted(weighted), '職業殺手', hitman);
         if (state.status !== 'playing') return;
       }
     }
@@ -3097,16 +3465,20 @@ function advanceTime(state, hours) {
       }
     }
 
-    // 5. Surgeon: at 12th hour
+    // 5. Surgeon: at 12th hour (respects Surgin.ability_tripped for disguises copied after hour 12,
+    // and also fires if Stalker copied Surgeon before hour 12 via disguise.onTimePassedAction)
     if (h === 12) {
-      const surg = roles.find(t => t.realRole === 'Surgeon' && !t.dead && !t.arrested && !isActingLying(t));
-      if (surg) {
-        const chance = hasQuirk(state, 'Medical Breakthrough') ? 1.0 : 0.5;
-        if (Math.random() < chance) {
-          const innos = roles.filter(t => !t.dead && !t.arrested && t.realClass === 'Innocent');
-          if (innos.length > 0) {
-            killRole(state, pick(innos), '外科醫生', surg);
-            if (state.status !== 'playing') return;
+      const surgs = roles.filter(t => (t.realRole === 'Surgeon' || t.shownRole === 'Surgeon') && !t.dead && !t.arrested && !t.meta.surgeonTripped);
+      for (const surg of surgs) {
+        surg.meta.surgeonTripped = true;
+        if (!isActingLying(surg)) {
+          const chance = hasQuirk(state, 'Medical Breakthrough') ? 1.0 : 0.5;
+          if (Math.random() < chance) {
+            const innos = roles.filter(t => !t.dead && !t.arrested && t.realClass === 'Innocent');
+            if (innos.length > 0) {
+              killRole(state, pick(innos), '外科醫生', surg);
+              if (state.status !== 'playing') return;
+            }
           }
         }
       }
@@ -3118,6 +3490,8 @@ function advanceTime(state, hours) {
       if (plant) {
         const was = plant.meta.plantDisguise;
         plant.pretends = false;
+        plant.appearanceTainted = false;
+        plant.lies = false;
         plant.shownRole = 'Plant';
         plant.revealed = true;
         plant.investigated = true;
@@ -3133,20 +3507,23 @@ function advanceTime(state, hours) {
       }
     }
 
-    // 7. Milkman: at 24th hour turns Evil!
+    // 7. Milkman: at 24th hour turns Evil! (Milkman.onTimePassedAction also sets true_self alignment if copied by Stalker)
     if (h === 24) {
-      const milk = roles.find(t => t.realRole === 'Milkman' && !t.dead && !t.arrested && !isActingLying(t));
-      if (milk && milk.alignment === 'good') {
-        milk.alignment = 'evil';
-        milk.meta.turnedEvilBy = '第24小時黑化';
-        addLog(state, `🥛 午夜第 24 小時已至……送奶工悄然倒戈為邪惡陣營！`, 'danger');
+      const milks = roles.filter(t => (t.realRole === 'Milkman' || t.shownRole === 'Milkman') && !t.dead && !t.arrested && !isActingLying(t));
+      for (const milk of milks) {
+        if (milk.alignment === 'good') {
+          milk.alignment = 'evil';
+          milk.meta.turnedEvilBy = '第24小時黑化';
+          addLog(state, `🥛 午夜第 24 小時已至……送奶工悄然倒戈為邪惡陣營！`, 'danger');
+        }
       }
     }
 
-    // 8. Librarian: every 5 hours after investigated
+    // 8. Librarian: every 5 hours after investigated (or after disguise transform for Mythomaniac/Stalker)
     for (const t of roles) {
-      if (t.shownRole === 'Librarian' && t.investigated && !t.dead && t.investigatedAt !== null) {
-        if (h > t.investigatedAt && (h - t.investigatedAt) % 5 === 0) {
+      if (t.shownRole === 'Librarian' && t.investigated && !t.dead) {
+        const startH = (typeof t.meta.libStartHour === 'number') ? t.meta.libStartHour : t.investigatedAt;
+        if (startH !== null && h > startH && (h - startH) % 5 === 0) {
           triggerLibrarianNext(state, t);
         }
       }
@@ -3227,23 +3604,24 @@ function investigateTile(state, idx) {
     return { ok: true, blocked: true };
   }
 
-  // Maid trap: taints the next Innocent investigated!
-  if (state.maidTaintQueue > 0 && tile.realClass === 'Innocent') {
-    state.maidTaintQueue--;
-    tile.tainted = true;
-    tile.meta.taintedBy = '女僕';
-    const maidTile = getRoleTiles(state).find(t => t.realRole === 'Maid');
+  // Maid trap: exact Maid.onInvestigationAction() -> non-stacking boolean, Maid still alive/unarrested/untainted, visual classification == Innocent
+  if (state.maidTaintNext && perceivedClass(tile) === 'Innocent') {
+    const maidTile = getRoleTiles(state).find(t => t.realRole === 'Maid' && !t.dead && !t.arrested && !t.tainted);
     if (maidTile) {
+      state.maidTaintNext = false;
+      tile.tainted = true;
+      tile.meta.taintedBy = '女僕';
       maidTile.meta.taintedAddrs = uniq([...(maidTile.meta.taintedAddrs || []), tile.addr]);
     }
   }
 
-  // Jinx obscure next!
-  if (state.jinxObscureNext) {
+  // Jinx obscure next: exact Jinx.onInvestigationAction() -> fires once while Jinx is still alive/unarrested/not has_bad_info
+  if (state.jinxObscureNext && !state.jinxFired) {
+    const jinxTile = getRoleTiles(state).find(t => t.realRole === 'Jinx' && t.investigated && !t.dead && !t.arrested && !isActingLying(t));
     state.jinxObscureNext = false;
-    tile.obscured = true;
-    const jinxTile = getRoleTiles(state).find(t => t.realRole === 'Jinx');
-    if (jinxTile) {
+    if (jinxTile && jinxTile.idx !== tile.idx) {
+      state.jinxFired = true;
+      tile.obscured = true;
       jinxTile.meta.obscuredAddrs = uniq([...(jinxTile.meta.obscuredAddrs || []), tile.addr]);
     }
   }
@@ -3254,14 +3632,14 @@ function investigateTile(state, idx) {
   tile.attemptedLocked = false;
   addVisibleSuspect(state, tile);
 
-  // Jinx arms obscure for NEXT investigation
-  if (tile.realRole === 'Jinx' && !tile.dead && !tile.arrested && !tile.tainted) {
+  // Jinx arms obscure for NEXT investigation (only once)
+  if (tile.realRole === 'Jinx' && !state.jinxFired && !tile.dead && !tile.arrested && !isActingLying(tile)) {
     state.jinxObscureNext = true;
   }
 
-  // Mole check: while Mole is uninvestigated, alive, unarrested -> 50% chance to kill investigated Good role!
+  // Mole check: exact Mole.onInvestigationAction() checks getVisualAlignment() == GOOD (so ignores untainted Fall Guy!)
   const mole = getRoleTiles(state).find(t => t.realRole === 'Mole' && !t.investigated && !t.dead && !t.arrested && !t.tainted);
-  if (mole && tile.alignment === 'good' && Math.random() < 0.5) {
+  if (mole && perceivedAlignment(state, tile, 'Mole') === 'good' && Math.random() < 0.5) {
     addLog(state, `🔍 你打開了 #${tile.addr} 的門，但暗處的襲擊者瞬間將其滅口！`, 'danger');
     killRole(state, tile, '鼴鼠', mole);
     if (state.status === 'playing') advanceTime(state, 2);
@@ -3297,12 +3675,20 @@ function investigateTile(state, idx) {
     if (state.status !== 'playing') return { ok: true };
   }
 
-  // Judge gavel check (>= 10h)
-  if (state.time >= 10 && isTraitorActive(state, 'Judge') && !state.judgeLocked) {
-    const chance = Math.min(0.65, 0.28 + (state.time - 10) * 0.04);
-    if (Math.random() < chance) {
-      state.judgeLocked = true;
-      addLog(state, '⚖️ 「咚！」法官敲響了法槌！所有未開門牌暫時封鎖，直到你逮捕一名角色！', 'danger');
+  // Judge gavel check: exact Judge.onInvestigationAction() state machine
+  // Starts checking at hour >= 10 (initial trigger_odds = 30%), +20% on miss, resets to 30% + 4h cooldown on lock
+  if (isTraitorActive(state, 'Judge') && !state.judgeLocked) {
+    const checkH = (typeof state.judgeCheckHour === 'number') ? state.judgeCheckHour : 10;
+    const odds = (typeof state.judgeTriggerOdds === 'number') ? state.judgeTriggerOdds : 30;
+    if (state.time >= checkH) {
+      if (Math.random() * 100 < odds) {
+        state.judgeLocked = true;
+        state.judgeTriggerOdds = 30;
+        state.judgeCheckHour = state.time + 4;
+        addLog(state, '⚖️ 「咚！」法官敲響了法槌！所有未開門牌暫時封鎖，直到你逮捕一名角色！', 'danger');
+      } else {
+        state.judgeTriggerOdds = Math.min(100, odds + 20);
+      }
     }
   }
 
@@ -3453,12 +3839,15 @@ function isValidAbilityTarget(state, actorTile, targetObj, cfg) {
     else if (targetObj.dead || targetObj.arrested) return false;
   }
   if (cfg.targetType === 'abilityRole') {
-    if (!targetObj.investigated || targetObj.dead) return false;
+    // Exact Doppelganger.IHaveRoleAbility.validateTarget(): investigated OR arrested, alive, visual role has ability
+    if (targetObj.dead || (!targetObj.investigated && !targetObj.arrested)) return false;
     if (!isAbilityRoleId(targetObj.shownRole)) return false;
   }
   if (cfg.targetType === 'surrounding') {
+    // Exact Stalker.validateTarget(): surrounding AND target's visual role can_be_disguise
     if (!isSurrounding(actorTile.idx, targetObj.idx, state.size)) return false;
     if (targetObj.dead || targetObj.arrested) return false;
+    if (CANNOT_BE_DISGUISE_ROLES.has(targetObj.shownRole)) return false;
   }
   return true;
 }
@@ -3528,18 +3917,20 @@ function executeAbility(state, actorIdx, rawTargets) {
     logAbility('🧵', '裁縫', msg, 'info');
   }
   else if (role === 'Vigilante') {
+    // Exact Vigilante.onAbilityUsedAction(): checks getVisualAlignment() == EVIL (kills untainted Fall Guy!)
     const target = state.board[targets[0]];
-    const trueMsg = target.alignment === 'evil'
-      ? `${fmtSpeech('vigilante.hit', { addr: target.addr })}（實為邪惡）`
-      : `${fmtSpeech('vigilante.miss', { addr: target.addr })}（實為善良）`;
-    if (!lying && target.alignment === 'evil') {
+    const targetVisualEvil = perceivedAlignment(state, target, 'Vigilante') === 'evil';
+    const trueMsg = targetVisualEvil
+      ? `${fmtSpeech('vigilante.hit', { addr: target.addr })}（視作邪惡）`
+      : `${fmtSpeech('vigilante.miss', { addr: target.addr })}（視作善良）`;
+    if (!lying && targetVisualEvil) {
       const killed = killRole(state, target, '法外義警', actor);
       const msg = killed ? fmtSpeech('vigilante.hit', { addr: target.addr }) : fmtSpeech('vigilante.miss', { addr: target.addr });
       pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
       logAbility('🔫', '法外義警', msg, killed ? 'good' : 'warn');
     } else {
       const msg = fmtSpeech('vigilante.miss', { addr: target.addr });
-      pushAnnouncement(actor, msg, state.time, [target.addr], trueMsg, lying && target.alignment === 'evil');
+      pushAnnouncement(actor, msg, state.time, [target.addr], trueMsg, lying && targetVisualEvil);
       logAbility('🔫', '法外義警', msg, 'info');
     }
   }
@@ -3608,6 +3999,9 @@ function executeAbility(state, actorIdx, rawTargets) {
     actor.pretends = true;
     actor.abilityUsed = !isAbilityRoleId(pickedRoleId);
     actor.meta.abilityDisguise = { roleId: pickedRoleId };
+    // Surgin.setDisguiseData / Librarian.onInvestigationAction parity
+    if (pickedRoleId === 'Surgeon' && state.time >= 12) actor.meta.surgeonTripped = true;
+    if (pickedRoleId === 'Librarian') actor.meta.libStartHour = state.time;
     const msg = fmtSpeech('mythomaniac.copy', { role: getRoleZh(pickedRoleId) });
     pushAnnouncement(actor, msg, state.time, [], msg, false);
     if (!isAbilityRoleId(pickedRoleId) || pickedRoleId === 'Researcher') {
@@ -3645,6 +4039,9 @@ function executeAbility(state, actorIdx, rawTargets) {
     actor.pretends = true;
     actor.abilityUsed = !isAbilityRoleId(target.shownRole);
     actor.meta.abilityDisguise = { roleId: target.shownRole, targetAddr: target.addr };
+    // Surgin.setDisguiseData / Librarian.onInvestigationAction parity when copying disguise
+    if (target.shownRole === 'Surgeon' && state.time >= 12) actor.meta.surgeonTripped = true;
+    if (target.shownRole === 'Librarian') actor.meta.libStartHour = state.time;
     const msg = fmtSpeech('stalker.copy', { addr: target.addr, role: getRoleZh(target.shownRole) });
     pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
     if (!isAbilityRoleId(target.shownRole) || target.shownRole === 'Researcher') {

@@ -1,0 +1,814 @@
+{
+  "Casino": {
+    "region_id": 111,
+    "name": "Casino",
+    "roles_in_lead": 39,
+    "roles_from_sets": 22,
+    "unique_roles_in_sets_count": 70,
+    "unique_roles_in_sets": [
+      "ACCOUNTANT",
+      "ASSISTANT",
+      "BARISTA",
+      "BIG_BLIND",
+      "BOUNCER",
+      "BOUNTY_HUNTER",
+      "BROKER",
+      "BUYOUT",
+      "CARDIOLOGIST",
+      "CARD_READER",
+      "CASHIER",
+      "CHARMER",
+      "CONMAN",
+      "COPYCAT",
+      "CRACKPOT",
+      "CROUPIER",
+      "DEALER",
+      "DEBT_COLLECTOR",
+      "DEVIL",
+      "DIRECTOR",
+      "ENFORCER",
+      "EXTRAVERT",
+      "FALL_GUY",
+      "HIRED_GUN",
+      "HOT_SHOT",
+      "HUNTER",
+      "IDOL",
+      "INFORMANT",
+      "INTERCEPTOR",
+      "INVESTOR",
+      "JOKER_R",
+      "KINGPIN",
+      "LOTTO_SCRATCHER",
+      "MAGICIAN",
+      "MATHEMATICIAN",
+      "MOBSTER",
+      "MOLE",
+      "MORTICIAN",
+      "MUTT",
+      "MYTHOMANIAC",
+      "OFFEROR",
+      "OPPORTUNIST",
+      "PAPARAZZI",
+      "PHYSIOGNOMIST",
+      "PICKPOCKET",
+      "PREACHER",
+      "PRICE_FIXER",
+      "PRIEST",
+      "PSYCHIATRIST",
+      "PSYCHIC",
+      "RAIDER",
+      "RECEPTIONIST",
+      "REPORTER",
+      "SCAM_ARTIST",
+      "SCRAMBLER",
+      "SELLOUT",
+      "SNITCH",
+      "STRANGLER",
+      "TAXMAN",
+      "THERAPIST",
+      "THE_HOUSE",
+      "TIPSTER",
+      "TRICKSTER",
+      "VALET",
+      "VIOLENT_HOST",
+      "VIP",
+      "VISIONARY",
+      "WAITER",
+      "WANNABE",
+      "WEATHERMAN"
+    ],
+    "initial_quirks": [
+      "EVIL_GAZE",
+      "MISTY_STREETS",
+      "RADIO_INTERFERENCE",
+      "BROKEN_RADIO",
+      "REGAL_HAND",
+      "HIGH_VALUE_TARGET",
+      "SOUL_READ",
+      "POCKET_PAIR",
+      "DRAW_LEFT",
+      "DRAW_RIGHT",
+      "RIGGED_DECK",
+      "GAMBLER_FALLACY",
+      "AGILE_FINGERS"
+    ],
+    "tier_up_quirks": {
+      "T2": [
+        "DEADLY_ROYALS"
+      ],
+      "T3": [
+        "RISK_REWARD",
+        "BREACH_OF_TRUST"
+      ],
+      "T4": [
+        "DECISION_PARALYSIS"
+      ],
+      "T5": [
+        "LOYALTY_CARD",
+        "POKER_FACE"
+      ],
+      "T6": [
+        "SILENT_ACCOMPLICE"
+      ],
+      "T7": [
+        "EVIL_SUSPECTS"
+      ],
+      "T8": [
+        "BAD_INFLUENCES"
+      ],
+      "T9": [
+        "PERFECT_CRIME"
+      ]
+    },
+    "role_sets": [
+      {
+        "asset_name": "cas_set_1",
+        "tier": 1,
+        "prime_suspect_name": "Tense Table Set",
+        "lead_title_suffix": "TENSE TABLES",
+        "roles": [
+          "THERAPIST",
+          "FALL_GUY",
+          "COPYCAT",
+          "CARD_READER",
+          "PRICE_FIXER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_2",
+        "tier": 1,
+        "prime_suspect_name": "Confidence Set",
+        "lead_title_suffix": "CONFIDENCE",
+        "roles": [
+          "INFORMANT",
+          "HIRED_GUN",
+          "EXTRAVERT",
+          "MATHEMATICIAN",
+          "CONMAN"
+        ]
+      },
+      {
+        "asset_name": "cas_set_3",
+        "tier": 1,
+        "prime_suspect_name": "Rigged Wins Set",
+        "lead_title_suffix": "RIGGED WINS",
+        "roles": [
+          "HOT_SHOT",
+          "OPPORTUNIST",
+          "PICKPOCKET",
+          "CASHIER",
+          "THE_HOUSE"
+        ]
+      },
+      {
+        "asset_name": "cas_set_4",
+        "tier": 1,
+        "prime_suspect_name": "Bad Hand Set",
+        "lead_title_suffix": "BAD HANDS",
+        "roles": [
+          "VISIONARY",
+          "BOUNCER",
+          "SCAM_ARTIST",
+          "SNITCH",
+          "ACCOUNTANT"
+        ]
+      },
+      {
+        "asset_name": "cas_set_5",
+        "tier": 1,
+        "prime_suspect_name": "Big Money Set",
+        "lead_title_suffix": "BIG MONEY",
+        "roles": [
+          "VALET",
+          "TAXMAN",
+          "DEBT_COLLECTOR",
+          "KINGPIN",
+          "OPPORTUNIST"
+        ]
+      },
+      {
+        "asset_name": "cas_set_6",
+        "tier": 1,
+        "prime_suspect_name": "Upstart Set",
+        "lead_title_suffix": "UPSTARTS",
+        "roles": [
+          "REPORTER",
+          "WANNABE",
+          "INVESTOR",
+          "HOT_SHOT",
+          "STRANGLER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_7",
+        "tier": 1,
+        "prime_suspect_name": "Reject Set",
+        "lead_title_suffix": "REJECTS",
+        "roles": [
+          "VIOLENT_HOST",
+          "MUTT",
+          "JOKER_R",
+          "CARDIOLOGIST",
+          "DEALER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_8",
+        "tier": 1,
+        "prime_suspect_name": "High Roller Set",
+        "lead_title_suffix": "HIGH ROLLERS",
+        "roles": [
+          "MOBSTER",
+          "IDOL",
+          "BOUNCER",
+          "BOUNTY_HUNTER",
+          "VISIONARY"
+        ]
+      },
+      {
+        "asset_name": "cas_set_9",
+        "tier": 1,
+        "prime_suspect_name": "Suspect Skills Set",
+        "lead_title_suffix": "SUSPECT SKILLS",
+        "roles": [
+          "BUYOUT",
+          "LOTTO_SCRATCHER",
+          "RECEPTIONIST",
+          "TAXMAN",
+          "CASHIER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_10",
+        "tier": 1,
+        "prime_suspect_name": "Hopeful Set",
+        "lead_title_suffix": "HOPEFULS",
+        "roles": [
+          "PRIEST",
+          "WEATHERMAN",
+          "INFORMANT",
+          "PICKPOCKET",
+          "THE_HOUSE"
+        ]
+      },
+      {
+        "asset_name": "cas_set_11",
+        "tier": 2,
+        "prime_suspect_name": "Entertainers Set",
+        "lead_title_suffix": "ENTERTAINERS",
+        "roles": [
+          "MAGICIAN",
+          "WAITER",
+          "VALET",
+          "TRICKSTER",
+          "CHARMER"
+        ]
+      },
+      {
+        "asset_name": "empty_set",
+        "tier": 2,
+        "prime_suspect_name": "Mysterious Set",
+        "lead_title_suffix": "THE UNKNOWN",
+        "roles": []
+      },
+      {
+        "asset_name": "cas_set_12",
+        "tier": 3,
+        "prime_suspect_name": "Big Players Set",
+        "lead_title_suffix": "BIG PLAYERS",
+        "roles": [
+          "BUYOUT",
+          "ASSISTANT",
+          "RECEPTIONIST",
+          "BIG_BLIND",
+          "PAPARAZZI"
+        ]
+      },
+      {
+        "asset_name": "cas_set_15",
+        "tier": 4,
+        "prime_suspect_name": "Creative Investing Set",
+        "lead_title_suffix": "CREATIVE INVESTMENTS",
+        "roles": [
+          "BROKER",
+          "TIPSTER",
+          "MATHEMATICIAN",
+          "MOLE",
+          "CONMAN"
+        ]
+      },
+      {
+        "asset_name": "cas_set_14",
+        "tier": 5,
+        "prime_suspect_name": "Theory Crafters Set",
+        "lead_title_suffix": "THEORY CRAFTING",
+        "roles": [
+          "DEALER",
+          "PSYCHIC",
+          "TRICKSTER",
+          "CRACKPOT",
+          "CROUPIER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_18",
+        "tier": 5,
+        "prime_suspect_name": "Questionably Sane Set",
+        "lead_title_suffix": "QUESTIONABLE SANITY",
+        "roles": [
+          "DEVIL",
+          "SNITCH",
+          "MYTHOMANIAC",
+          "CRACKPOT",
+          "CROUPIER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_16",
+        "tier": 6,
+        "prime_suspect_name": "Advertisers Set",
+        "lead_title_suffix": "ADVERTISERS",
+        "roles": [
+          "INTERCEPTOR",
+          "PREACHER",
+          "WAITER",
+          "CARDIOLOGIST",
+          "MAGICIAN"
+        ]
+      },
+      {
+        "asset_name": "cas_set_20",
+        "tier": 7,
+        "prime_suspect_name": "Dastardly Killers Set",
+        "lead_title_suffix": "DASTARDLY KILLERS",
+        "roles": [
+          "HUNTER",
+          "MORTICIAN",
+          "ENFORCER",
+          "RAIDER",
+          "STRANGLER"
+        ]
+      },
+      {
+        "asset_name": "cas_set_13",
+        "tier": 8,
+        "prime_suspect_name": "Blackmailer Set",
+        "lead_title_suffix": "BLACKMAILERS",
+        "roles": [
+          "PHYSIOGNOMIST",
+          "BARISTA",
+          "VIP",
+          "INVESTOR",
+          "PSYCHIATRIST"
+        ]
+      },
+      {
+        "asset_name": "cas_set_17",
+        "tier": 8,
+        "prime_suspect_name": "Risk Takers Set",
+        "lead_title_suffix": "RISK TAKERS",
+        "roles": [
+          "SCRAMBLER",
+          "HIRED_GUN",
+          "LOTTO_SCRATCHER",
+          "BARISTA",
+          "ACCOUNTANT"
+        ]
+      },
+      {
+        "asset_name": "cas_set_19",
+        "tier": 9,
+        "prime_suspect_name": "Devilish Set",
+        "lead_title_suffix": "DEVILISH INTENT",
+        "roles": [
+          "OFFEROR",
+          "DIRECTOR",
+          "SELLOUT",
+          "DEVIL",
+          "CARD_READER"
+        ]
+      }
+    ]
+  },
+  "Docks": {
+    "region_id": 121,
+    "name": "Docks",
+    "roles_in_lead": 39,
+    "roles_from_sets": 22,
+    "unique_roles_in_sets_count": 72,
+    "unique_roles_in_sets": [
+      "ABSCONDER",
+      "ALERTER",
+      "ANGLERFISH",
+      "ARTIST",
+      "BARKEEP",
+      "BARRELMAN",
+      "CANNONEER",
+      "CASANOVA",
+      "CLAIRVOYANT",
+      "COASTGUARD",
+      "CONMAN",
+      "COPYCAT",
+      "CRABER",
+      "CRITIC",
+      "CULTIST",
+      "DECKHAND",
+      "DEEP_ONE",
+      "DIVER",
+      "DRUNKARD",
+      "EMPATH",
+      "FALL_GUY",
+      "FISHERMAN",
+      "FUEL_MERCHANT",
+      "GHOST",
+      "GOSSIP",
+      "GUNNER",
+      "HERRING",
+      "HOOK",
+      "IDOL",
+      "JELLYFISH",
+      "JINX",
+      "KRAKEN",
+      "LIGHTHOUSE_KEEPER",
+      "LOOKOUT",
+      "MAILMAN",
+      "MARINE",
+      "MATHEMATICIAN",
+      "MECHANIC",
+      "MEDIUM",
+      "MINELAYER",
+      "MIRAGE",
+      "MOBSTER",
+      "MUTINEER",
+      "NAVIGATOR",
+      "NYMPH",
+      "OCTOPUS",
+      "OIL_BARON",
+      "OMEN",
+      "PIRATE",
+      "PIRATE_CAPTAIN",
+      "POISONER",
+      "POWDER_MERCHANT",
+      "PREACHER",
+      "RECRUITER",
+      "RED_HERRING",
+      "REPORTER",
+      "ROMANTIC",
+      "SAILOR",
+      "SAWBONES",
+      "SHARK",
+      "SHIPWRECKED",
+      "SKEPTIC",
+      "SPECTRE",
+      "SPOTTER",
+      "SQUID",
+      "STOWAWAY",
+      "SUBMARINE",
+      "TREASURE_HUNTER",
+      "TURNCOAT",
+      "VANDAL",
+      "WEATHERMAN",
+      "WHALE"
+    ],
+    "initial_quirks": [
+      "MISTY_STREETS",
+      "SHOT_IN_THE_DARK",
+      "RADIO_INTERFERENCE",
+      "BROKEN_RADIO",
+      "PUBLIC_FAVOUR",
+      "SHRINK",
+      "LOST_AT_SEA",
+      "SAILBOAT",
+      "REFUEL",
+      "NIGHT_SHIFT",
+      "VIOLENT_PIRACY",
+      "CRUEL_SEAS",
+      "VISIBLE_JUSTICE"
+    ],
+    "tier_up_quirks": {
+      "T2": [
+        "FAULTY_GAUGE",
+        "INSIDER_LOYALTY",
+        "OUTSIDER_LOYALTY"
+      ],
+      "T3": [
+        "EVIL_SUSPECTS",
+        "SILENT_MUTINY"
+      ],
+      "T4": [
+        "MORTAL_DREAD"
+      ],
+      "T5": [
+        "HAUNTED"
+      ],
+      "T6": [
+        "SILENT_ACCOMPLICE",
+        "BREACH_OF_TRUST"
+      ],
+      "T7": [
+        "HARSH_WATERS"
+      ],
+      "T8": [
+        "ANTI_AUTHORITARIANISM"
+      ],
+      "T9": [
+        "PERFECT_CRIME"
+      ]
+    },
+    "role_sets": [
+      {
+        "asset_name": "dc_set_1",
+        "tier": 1,
+        "prime_suspect_name": "Choppy Waters Set",
+        "lead_title_suffix": "CHOPPY WATERS",
+        "roles": [
+          "NAVIGATOR",
+          "FISHERMAN",
+          "SHARK",
+          "WEATHERMAN",
+          "STOWAWAY"
+        ]
+      },
+      {
+        "asset_name": "dc_set_3",
+        "tier": 1,
+        "prime_suspect_name": "Lost Soul Set",
+        "lead_title_suffix": "THE LOST SOUL",
+        "roles": [
+          "JELLYFISH",
+          "SHIPWRECKED",
+          "SQUID",
+          "ANGLERFISH",
+          "CRABER"
+        ]
+      },
+      {
+        "asset_name": "dc_set_4",
+        "tier": 1,
+        "prime_suspect_name": "Illuminated Flags Set",
+        "lead_title_suffix": "ILLUMINATED FLAGS",
+        "roles": [
+          "PIRATE_CAPTAIN",
+          "PIRATE",
+          "STOWAWAY",
+          "BARRELMAN",
+          "LIGHTHOUSE_KEEPER"
+        ]
+      },
+      {
+        "asset_name": "dc_set_5",
+        "tier": 1,
+        "prime_suspect_name": "Marine Patrol Set",
+        "lead_title_suffix": "THE MARINE PATROL",
+        "roles": [
+          "GUNNER",
+          "MUTINEER",
+          "MARINE",
+          "DRUNKARD",
+          "MINELAYER"
+        ]
+      },
+      {
+        "asset_name": "dc_set_6",
+        "tier": 1,
+        "prime_suspect_name": "Thalassophile Set",
+        "lead_title_suffix": "THALASSOPHILES",
+        "roles": [
+          "NYMPH",
+          "CASANOVA",
+          "ROMANTIC",
+          "CRITIC",
+          "GOSSIP"
+        ]
+      },
+      {
+        "asset_name": "dc_set_7",
+        "tier": 1,
+        "prime_suspect_name": "Regal Vessels Set",
+        "lead_title_suffix": "REGAL VESSELS",
+        "roles": [
+          "IDOL",
+          "BARRELMAN",
+          "COPYCAT",
+          "NAVIGATOR",
+          "MOBSTER"
+        ]
+      },
+      {
+        "asset_name": "dc_set_8",
+        "tier": 1,
+        "prime_suspect_name": "Quay Connoisseurs Set",
+        "lead_title_suffix": "QUAY CONNOISSEURS",
+        "roles": [
+          "ARTIST",
+          "GOSSIP",
+          "SKEPTIC",
+          "FALL_GUY",
+          "BARKEEP"
+        ]
+      },
+      {
+        "asset_name": "dc_set_9",
+        "tier": 1,
+        "prime_suspect_name": "Chartered Water Set",
+        "lead_title_suffix": "CHARTED WATERS",
+        "roles": [
+          "MAILMAN",
+          "MATHEMATICIAN",
+          "MARINE",
+          "CONMAN",
+          "PIRATE"
+        ]
+      },
+      {
+        "asset_name": "dc_set_20",
+        "tier": 1,
+        "prime_suspect_name": "Undersea Explorer Set",
+        "lead_title_suffix": "UNDERSEA EXPLORERS",
+        "roles": [
+          "MECHANIC",
+          "DIVER",
+          "MIRAGE",
+          "MUTINEER",
+          "NYMPH"
+        ]
+      },
+      {
+        "asset_name": "dc_set_22",
+        "tier": 1,
+        "prime_suspect_name": "Survivor Set",
+        "lead_title_suffix": "SURVIVORS",
+        "roles": [
+          "COASTGUARD",
+          "REPORTER",
+          "GUNNER",
+          "SQUID",
+          "SHIPWRECKED"
+        ]
+      },
+      {
+        "asset_name": "dc_set_18",
+        "tier": 2,
+        "prime_suspect_name": "Devious Depths Set",
+        "lead_title_suffix": "DEVIOUS DEPTHS",
+        "roles": [
+          "SUBMARINE",
+          "TREASURE_HUNTER",
+          "ABSCONDER",
+          "ANGLERFISH",
+          "WHALE"
+        ]
+      },
+      {
+        "asset_name": "empty_set",
+        "tier": 2,
+        "prime_suspect_name": "Mysterious Set",
+        "lead_title_suffix": "THE UNKNOWN",
+        "roles": []
+      },
+      {
+        "asset_name": "dc_set_10",
+        "tier": 3,
+        "prime_suspect_name": "Dockside Travellers Set",
+        "lead_title_suffix": "DOCKSIDE TRAVELLERS",
+        "roles": [
+          "LOOKOUT",
+          "PREACHER",
+          "RECRUITER",
+          "EMPATH",
+          "JELLYFISH"
+        ]
+      },
+      {
+        "asset_name": "dc_set_14",
+        "tier": 3,
+        "prime_suspect_name": "Black Flag Set",
+        "lead_title_suffix": "BLACK FLAGS",
+        "roles": [
+          "LOOKOUT",
+          "SAWBONES",
+          "CANNONEER",
+          "PIRATE_CAPTAIN",
+          "CULTIST"
+        ]
+      },
+      {
+        "asset_name": "dc_set_12",
+        "tier": 4,
+        "prime_suspect_name": "Ingenious Industry Set",
+        "lead_title_suffix": "INGENIOUS INDUSTRY",
+        "roles": [
+          "MECHANIC",
+          "POWDER_MERCHANT",
+          "OIL_BARON",
+          "FUEL_MERCHANT",
+          "CULTIST"
+        ]
+      },
+      {
+        "asset_name": "dc_set_17",
+        "tier": 4,
+        "prime_suspect_name": "Explosive Surprise Set",
+        "lead_title_suffix": "EXPLOSIVE SUPRISES",
+        "roles": [
+          "SPOTTER",
+          "ALERTER",
+          "MINELAYER",
+          "POWDER_MERCHANT",
+          "LIGHTHOUSE_KEEPER"
+        ]
+      },
+      {
+        "asset_name": "dc_set_11",
+        "tier": 5,
+        "prime_suspect_name": "Haunted Waters Set",
+        "lead_title_suffix": "HAUNTED WATERS",
+        "roles": [
+          "MEDIUM",
+          "CLAIRVOYANT",
+          "GHOST",
+          "OMEN",
+          "SPECTRE"
+        ]
+      },
+      {
+        "asset_name": "dc_set_13",
+        "tier": 6,
+        "prime_suspect_name": "Big Catch Set",
+        "lead_title_suffix": "BIG CATCHES",
+        "roles": [
+          "FISHERMAN",
+          "RED_HERRING",
+          "HERRING",
+          "SHARK",
+          "OCTOPUS"
+        ]
+      },
+      {
+        "asset_name": "dc_set_15",
+        "tier": 6,
+        "prime_suspect_name": "False Sightings Set",
+        "lead_title_suffix": "FALSE SIGHTINGS",
+        "roles": [
+          "CRABER",
+          "HERRING",
+          "RED_HERRING",
+          "DEEP_ONE",
+          "WHALE"
+        ]
+      },
+      {
+        "asset_name": "dc_set_16",
+        "tier": 7,
+        "prime_suspect_name": "Hidden Intent Set",
+        "lead_title_suffix": "HIDDEN INTENT",
+        "roles": [
+          "DECKHAND",
+          "COASTGUARD",
+          "FALL_GUY",
+          "CONMAN",
+          "HOOK"
+        ]
+      },
+      {
+        "asset_name": "dc_set_21",
+        "tier": 7,
+        "prime_suspect_name": "Hoarder Habits Set",
+        "lead_title_suffix": "HORDING HABITS",
+        "roles": [
+          "VANDAL",
+          "FUEL_MERCHANT",
+          "TREASURE_HUNTER",
+          "HOOK",
+          "TURNCOAT"
+        ]
+      },
+      {
+        "asset_name": "dc_set_19",
+        "tier": 8,
+        "prime_suspect_name": "Land Afar Set",
+        "lead_title_suffix": "LAND AFAR",
+        "roles": [
+          "DECKHAND",
+          "MIRAGE",
+          "POISONER",
+          "SAILOR",
+          "DRUNKARD"
+        ]
+      },
+      {
+        "asset_name": "dc_set_2",
+        "tier": 9,
+        "prime_suspect_name": "Cursed Waves Set",
+        "lead_title_suffix": "CURSED WAVES",
+        "roles": [
+          "SPECTRE",
+          "JINX",
+          "KRAKEN",
+          "MEDIUM",
+          "CLAIRVOYANT"
+        ]
+      }
+    ]
+  }
+}

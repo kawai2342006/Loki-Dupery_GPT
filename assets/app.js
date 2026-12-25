@@ -8,7 +8,8 @@ const DEFAULT_META = {
   maxUnlockedTier: 1,
   unlockAllTiers: false,
   selectedTier: 1,
-  selectedMode: 'standard', // 'standard' | 'challenge'
+  selectedMode: 'standard', // 'easy' | 'standard' | 'challenge'
+  clearedEasy: [],          // tier numbers cleared
   clearedStandard: [],      // tier numbers cleared
   clearedChallenge: [],     // tier numbers cleared
   casesSolved: 0,
@@ -167,12 +168,32 @@ let APP = {
   hideAnnotations: false,
 };
 
+function modeLabelZh(mode) {
+  return mode === 'easy' ? '簡單' : mode === 'challenge' ? '挑戰' : '標準';
+}
+function clearedArrForMode(m, mode) {
+  if (mode === 'easy') {
+    if (!Array.isArray(m.clearedEasy)) m.clearedEasy = [];
+    return m.clearedEasy;
+  }
+  if (mode === 'challenge') {
+    if (!Array.isArray(m.clearedChallenge)) m.clearedChallenge = [];
+    return m.clearedChallenge;
+  }
+  if (!Array.isArray(m.clearedStandard)) m.clearedStandard = [];
+  return m.clearedStandard;
+}
+
 function loadMeta() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_META, clearedStandard:[], clearedChallenge:[] };
+    if (!raw) return { ...DEFAULT_META, clearedEasy:[], clearedStandard:[], clearedChallenge:[] };
     const parsed = JSON.parse(raw);
     const m={ ...DEFAULT_META, ...parsed };
+    if (!Array.isArray(m.clearedEasy)) m.clearedEasy = [];
+    if (!Array.isArray(m.clearedStandard)) m.clearedStandard = [];
+    if (!Array.isArray(m.clearedChallenge)) m.clearedChallenge = [];
+    if (!['easy','standard','challenge'].includes(m.selectedMode)) m.selectedMode = 'standard';
     m.maxUnlockedTier=Math.max(1,Math.min(9,Number(m.maxUnlockedTier)||1));
     m.selectedTier=Math.max(1,Math.min(m.selectedTier,m.unlockAllTiers?9:m.maxUnlockedTier));
     m.bgmVolume=Math.max(0,Math.min(1,Number.isFinite(Number(m.bgmVolume))?Number(m.bgmVolume):0.45));
@@ -180,7 +201,7 @@ function loadMeta() {
     m.forceLandscape=Boolean(m.forceLandscape);
     return m;
   } catch {
-    return { ...DEFAULT_META, clearedStandard:[], clearedChallenge:[] };
+    return { ...DEFAULT_META, clearedEasy:[], clearedStandard:[], clearedChallenge:[] };
   }
 }
 
@@ -238,7 +259,7 @@ function resumeActiveRun(){
 }
 function resetAllProgress(){
   if(!confirm('重置所有解鎖階級、調查進度與戰績？'))return;
-  APP.meta={...DEFAULT_META,clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled,bgmVolume:APP.meta.bgmVolume,bgmMuted:APP.meta.bgmMuted,forceLandscape:APP.meta.forceLandscape};
+  APP.meta={...DEFAULT_META,clearedEasy:[],clearedStandard:[],clearedChallenge:[],emojiOnly:APP.meta.emojiOnly,rosterLayout:APP.meta.rosterLayout,soundEnabled:APP.meta.soundEnabled,bgmVolume:APP.meta.bgmVolume,bgmMuted:APP.meta.bgmMuted,forceLandscape:APP.meta.forceLandscape};
   APP.run=null; APP.game=null; APP.postStamps=null; APP.modal=null; APP.screen='home';
   saveMeta();render();
 }
@@ -467,7 +488,10 @@ function startQuickCase() {
     setNameZh: chosenSet.zh,
     setNameEn: chosenSet.en,
     primeSuspects: chosenSet.roles.slice(),
+    leadRoles: buildLeadRolePool(t, chosenSet.roles),
+    difficultyRange: getLeadDifficultyRange(cfg.mode, t, true),
     boardSize: cfg.size,
+    sizeIncreaseAt: 0,
     casesTotal: 1,
     caseIndex: 1,
     rep: 5,
@@ -512,7 +536,7 @@ function proceedAfterCaseWin() {
   // Check if Lead Completed!
   if (run.caseIndex >= run.casesTotal) {
     APP.meta.leadsWon++;
-    const arr = run.mode === 'standard' ? APP.meta.clearedStandard : APP.meta.clearedChallenge;
+    const arr = clearedArrForMode(APP.meta, run.mode);
     if (!arr.includes(run.tier)) arr.push(run.tier);
 
     let unlockedNewTier = null;
@@ -2280,7 +2304,7 @@ function tierBody(t) {
     ${catalogGrid(roles)}`;
 }
 function renderHome(){
-  const m=APP.meta,t=m.selectedTier, challenge=m.selectedMode==='challenge',active=m.activeRun;
+  const m=APP.meta,t=m.selectedTier,active=m.activeRun;
   const info=TIER_INFO[t-1],available=getUnlockedRoles(t);
   const tierRoles=ROLE_LIST.filter(r=>r.tier===t);
   const feature=t===1?['Private Eye','Romantic','Drunkard','Poisoner','Judge'].map(id=>ROLES[id]):tierRoles.slice(0,5);
@@ -2298,7 +2322,7 @@ function renderHome(){
       </div>
       ${active?`<div class="resume">
         <button class="resume-main" onclick="resumeActiveRun()">
-          <span><b>繼續調查 ${icon('next')}</b><small>T${active.tier} ${active.mode==='challenge'?'挑戰':'標準'} · ${esc(active.setNameZh)} · ${m.activeStamps?'選擇印章':`第 ${active.caseIndex}/${active.casesTotal} 案`}</small></span>
+          <span><b>繼續調查 ${icon('next')}</b><small>T${active.tier} ${modeLabelZh(active.mode)} · ${esc(active.setNameZh)} · ${m.activeStamps?'選擇印章':`第 ${active.caseIndex}/${active.casesTotal} 案`}</small></span>
         </button>
         <button class="discard" onclick="if(confirm('確定放棄這條主線？目前的調查進度將會清除。')) abandonRun()" aria-label="放棄主線">${icon('trash')}</button>
       </div>`:`<div class="stats">
@@ -2313,15 +2337,19 @@ function renderHome(){
     <section class="setup">
       <header><h2>${active?'新調查':'展開調查'}</h2><span class="file-id">CASE FILE &nbsp; / &nbsp; 01</span></header>
       <div class="mode-pair" role="group" aria-label="調查模式">
-        ${['standard','challenge'].map((mode,i)=>`<button class="mode-choice ${i?'hard':''}" aria-pressed="${mode===m.selectedMode}" onclick="APP.meta.selectedMode='${mode}';saveMeta();render()">
-          ${icon(i?'fire':'shield')}<span><b>${i?'挑戰':'標準'}模式</b><small>${i?'7–11 案 · 4×4':'6–8 案 · 3×3 或 4×4'}</small></span><i></i>
+        ${[
+          ['easy', 'easy', 'star', '簡單', '6–9 案 · T7起4×4'],
+          ['standard', '', 'shield', '標準', '6–10 案 · T5起4×4'],
+          ['challenge', 'hard', 'fire', '挑戰', '7–11 案 · T3起4×4'],
+        ].map(([mode, cls, ico, lbl, sub])=>`<button class="mode-choice ${cls}" aria-pressed="${mode===m.selectedMode}" onclick="APP.meta.selectedMode='${mode}';saveMeta();render()">
+          ${icon(ico)}<span><b>${lbl}模式</b><small>${sub}</small></span><i></i>
         </button>`).join('')}
       </div>
       <div class="tier-select">
         <div class="setup-row"><b>調查階級</b><span>${m.unlockAllTiers?'自由解鎖 · ':''}${esc(info.title)}</span></div>
         <div class="tier-track" role="group" aria-label="調查階級">
           ${TIER_INFO.map(({tier:n})=>{
-            const locked=!isTierUnlocked(n),cleared=(challenge?m.clearedChallenge:m.clearedStandard).includes(n);
+            const locked=!isTierUnlocked(n),cleared=clearedArrForMode(m, m.selectedMode).includes(n);
             return `<button class="rank ${locked?'locked':''}" aria-label="T${n}${locked?' 尚未解鎖':cleared?' 已通關':''}" aria-pressed="${n===t}" onclick="selectTier(${n})">T${n}${locked?icon('lock'):cleared?icon('check'):''}</button>`;
           }).join('')}
         </div>
@@ -2346,7 +2374,7 @@ function renderLeads(){
   return `<section class="leads-screen">
     <header class="route-head">
       <button class="btn btn-ghost" onclick="goHome()">${icon('back')} 返回</button>
-      <div><h2>選擇一條線索</h2><span>T${t} · ${mode==='challenge'?'挑戰':'標準'}模式 · 起始聲望 5/6${unrest?' · 倒數 '+unrest+' 案觸發公眾動盪':''}</span></div>
+      <div><h2>選擇一條線索</h2><span>T${t} · ${modeLabelZh(mode)}模式 · 起始聲望 5/6${unrest?' · 倒數 '+unrest+' 案觸發公眾動盪':''}</span></div>
       <button class="btn" onclick="refreshLeads()">${icon('shuffle')} 換一批</button>
     </header>
     <div class="folders">
@@ -2354,9 +2382,10 @@ function renderLeads(){
       <header><span>FILE &nbsp; 0${i+1}</span><small>T${lead.setTier}</small></header>
       <h3>${esc(lead.setNameZh.replace(/組合$/,''))}</h3>
       <div class="english">${esc(lead.setNameEn.replace(/ Set$/,''))}</div>
-      <div class="file-metrics">${icon('file')} ${lead.casesTotal} 案 <i></i> ${icon('grid')} ${lead.startSize===3?'3×3 → 第 4 案起 4×4':'全程 4×4'}</div>
+      <div class="file-metrics">${icon('file')} ${lead.casesTotal} 案 <i></i> ${icon('grid')} ${lead.startSize===3?`3×3 → 第 ${(lead.sizeIncreaseAt||3)+1} 案起 4×4`:'全程 4×4'}</div>
+      ${lead.difficultyRange?`<div class="file-metrics" style="margin-top:4px;opacity:.85">難度 ${Math.round(lead.difficultyRange.min*100)}%–${Math.round(lead.difficultyRange.max*100)}%</div>`:''}
       <div class="persons"><small>主要嫌疑人</small><div>
-        ${lead.primeSuspects.map(id=>`<button class="cls-${ROLES[id].cls}" aria-label="${ROLES[id].zh}技能" onclick="openRoleModal('${id}')">${roleArt(id)}${ROLES[id].zh}</button>`).join('')}
+        ${lead.primeSuspects.length?lead.primeSuspects.map(id=>`<button class="cls-${ROLES[id].cls}" aria-label="${ROLES[id].zh}技能" onclick="openRoleModal('${id}')">${roleArt(id)}${ROLES[id].zh}</button>`).join(''):'<span class="dim" style="font-size:12px">無指定主要嫌疑人（全隨機池）</span>'}
       </div></div>
       ${lead.chaosQuirks.length?`<div class="chaos">${lead.chaosQuirks.map(q=>`<details><summary>${icon('bolt')} ${esc(QUIRKS[q].zh)} ${icon('down')}</summary>${esc(QUIRKS[q].desc)}</details>`).join('')}</div>`:''}
       <button class="btn btn-primary" onclick="pickLead(${i})">接手案件 ${icon('next')}</button>
@@ -2403,7 +2432,7 @@ function renderGame(){
     <header class="hud">
       <button class="shortcut" aria-label="返回辦公室" title="返回辦公室" onclick="goHome()">${icon('home')}</button>
       <div class="case-name">
-        <b>${run.isQuickCase?'快速單局':`案件 ${run.caseIndex}/${run.casesTotal}`} <span>T${run.tier} ${run.mode==='challenge'?'挑戰':'標準'}</span></b>
+        <b>${run.isQuickCase?'快速單局':`案件 ${run.caseIndex}/${run.casesTotal}`} <span>T${run.tier} ${modeLabelZh(run.mode)}</span></b>
         <small>${esc(run.setNameZh)}</small>
       </div>
       ${renderToolSwitch()}
@@ -3265,7 +3294,7 @@ function renderVictory() {
     <div class="hero" style="text-align:center;border-color:var(--gold)">
       <div style="font-size:42px;margin-bottom:4px">${icon('award')}</div>
       <h2 class="hero-title">線索偵破成功！</h2>
-      <p class="hero-sub">The Office · T${v.tier} · ${v.mode === 'challenge' ? '挑戰模式' : '標準模式'} · ${esc(v.setNameZh)}</p>
+      <p class="hero-sub">The Office · T${v.tier} · ${modeLabelZh(v.mode)}模式 · ${esc(v.setNameZh)}</p>
       <div class="hero-stats" style="justify-content:center">
         <span class="pill pill-good">完成全部 ${v.casesTotal} 案</span>
         <span class="pill pill-gold">最終聲望 ${v.finalRep}/6</span>
@@ -3466,6 +3495,7 @@ function renderModal() {
       <div style="margin-bottom:10px">
         <div style="font-size:12px;font-weight:700;margin-bottom:5px">模式</div>
         <div style="display:flex;gap:6px">
+          <button class="btn btn-sm ${APP.quickCfg.mode==='easy'?'btn-good':''}" style="flex:1" onclick="APP.quickCfg.mode='easy';render()">簡單模式</button>
           <button class="btn btn-sm ${APP.quickCfg.mode==='standard'?'btn-primary':''}" style="flex:1" onclick="APP.quickCfg.mode='standard';render()">標準模式</button>
           <button class="btn btn-sm ${APP.quickCfg.mode==='challenge'?'btn-danger':''}" style="flex:1" onclick="APP.quickCfg.mode='challenge';render()">挑戰模式</button>
         </div>
@@ -3523,7 +3553,7 @@ function renderModal() {
         <strong>基本操作與規則</strong>
         <div class="codex-item-desc" style="line-height:1.6">
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
-          • <b>主線模式：</b>標準模式有 6 至 8 案，3×3 起步時第 4 案擴至 4×4。挑戰模式有 7 至 11 案，全程 4×4，T2 起附加「混亂統治」。<br>
+          • <b>主線模式：</b>簡單模式（-0.17 難度，6–9 案，T7 起 4×4，無公眾動盪）、標準模式（6–10 案，T5 起 4×4，T7 起尾段公眾動盪）、挑戰模式（+0.15 難度，7–11 案，T3 起 4×4，T2 起附加「混亂統治」，T5 起尾段公眾動盪）。<br>
           • <b>調查（+2h）：</b>直接快速連敲任一未調查門牌兩下即可調查（無須先選中）。亦可先點選再按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
           • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
@@ -3752,7 +3782,7 @@ function startRosterDemo(court=false){
   APP.game={size:3,board,suspectList:ids.slice(),visibleSuspects:ids.slice(),suspectMarks:{},
     quirks:[],publicUnrest:false,rep:3,maxRep:6,time:0,clockOffset:0,hasClockTower:true,
     clockSchedule:[4,10,17,22],rungHours:[],lastRingHour:-99,fearRings:0,trueRatio:ratio,displayRatio:{...ratio},
-    judgeLocked:false,jinxObscureNext:false,maidTaintQueue:0,shotInTheDarkUsed:false,
+    judgeLocked:false,judgeTriggerOdds:30,judgeCheckHour:10,jinxObscureNext:false,jinxFired:false,maidTaintNext:false,shotInTheDarkUsed:false,
     status:'playing',revealAll:false,lossReason:'',winSummary:null,log:[],pendingAbility:null,
     selectedIdx:1,confirmArrestIdx:null,barkeepDrunkardCreated:false,drawDataUrl:null,boardPins:[]};
   if(court){
@@ -3781,7 +3811,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='8a1be07214f2';
+const offlineBuild='20261225rea2';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
