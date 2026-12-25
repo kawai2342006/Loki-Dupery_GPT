@@ -43,7 +43,7 @@ const ROLES = {
     ability: true, abilityTargets: 1, abilityTargetType: 'role', canTargetSelf: true, canTargetAnyState: true,
     lies: false, pretends: null, selfConfirm: false, startInvestigated: false,
     desc: '【技能】選擇 1 名角色。若對方是「說謊/被污染的邪惡角色」或「誠實的善良角色」，公布「堅定」；否則公布「困惑」。',
-    extra: '說謊或被污染時公布相反結果。（小技巧：對自己發動時，善良恆顯示堅定，邪惡恆顯示困惑，替罪羊除外）。',
+    extra: '說謊或被污染時公布相反結果。（小技巧：對自己發動時，善良恆顯示堅定，邪惡恆顯示困惑，代罪羔羊除外）。',
   },
   'Weatherman': {
     id: 'Weatherman', zh: '天氣預報員', cls: 'Innocent', tier: 1, glyph: '🌦️',
@@ -85,7 +85,7 @@ const ROLES = {
     id: 'Skeptic', zh: '懷疑論者', cls: 'Innocent', tier: 1, glyph: '🧐',
     ability: false, lies: false, pretends: null, selfConfirm: false, startInvestigated: false,
     desc: '被調查時公布另一名角色的門牌號與其陣營（不能指向自己）。若聲望為「糟糕」，會對你失去信任而拒絕發言。',
-    extra: '說謊或被污染時無論聲望高低都會發言，但公布相反的陣營。詞條「偏執狂」要求聲望為卓越才會發言。',
+    extra: '說謊或被污染時無論聲望高低都會發言，但公布相反的陣營。詞條「偏執狂」要求聲望為優秀才會發言。',
   },
   'Private Eye': {
     id: 'Private Eye', zh: '私家偵探', cls: 'Innocent', tier: 1, glyph: '🕵️',
@@ -203,7 +203,7 @@ const ROLES = {
   'Journalist': {
     id: 'Journalist', zh: '新聞工作者', cls: 'Innocent', tier: 8, glyph: '🎙️',
     ability: false, lies: false, pretends: null, selfConfirm: true, startInvestigated: false,
-    desc: '【自證】被調查時公布你目前的聲望評價（卓越 / 良好 / 糟糕）。',
+    desc: '【自證】被調查時公布你目前的聲望評價（優秀 / 良好 / 糟糕）。',
     extra: '說謊或被污染時公布錯誤的聲望評價。（注意評論家會令你的聲望評價被視為糟糕）。',
   },
   'Publisher': {
@@ -243,7 +243,7 @@ const ROLES = {
   'Copycat': {
     id: 'Copycat', zh: '模仿者', cls: 'Meddler', tier: 1, glyph: '🦜',
     ability: false, lies: false, pretends: 'inPlayGoodNoMilkman', selfConfirm: false, startInvestigated: false,
-    desc: '假扮成一個在場的善良身份（不會假扮送奶工），且誠實運作。',
+    desc: '假扮成一個在場的善良身份（不會假扮送乳員），且誠實運作。',
     extra: '屬於攪局者，會導致版圖上出現兩個相同外觀的好人。',
   },
   'Bounty Hunter': {
@@ -265,7 +265,7 @@ const ROLES = {
     extra: '檢查同列邪惡時不計入自身。說謊或被污染時不消耗額外時間。',
   },
   'Milkman': {
-    id: 'Milkman', zh: '送奶工', cls: 'Meddler', tier: 1, glyph: '🥛',
+    id: 'Milkman', zh: '送乳員', cls: 'Meddler', tier: 1, glyph: '🥛',
     ability: false, lies: false, pretends: null, selfConfirm: false, startInvestigated: false,
     desc: '超過第 24 小時（含第 24 小時）時，轉化為邪惡陣營！',
     extra: '若說謊或被污染，超過 24 小時後不會轉換陣營。轉變前逮捕仍屬誤捕好人！',
@@ -277,10 +277,10 @@ const ROLES = {
     extra: '自身仍是善良攪局者！若被污染則不會揭露該爪牙。',
   },
   'Fall Guy': {
-    id: 'Fall Guy', zh: '替罪羊', cls: 'Meddler', tier: 1, glyph: '🐑',
+    id: 'Fall Guy', zh: '代罪羔羊', cls: 'Meddler', tier: 1, glyph: '🐑',
     ability: false, lies: false, pretends: null, selfConfirm: false, startInvestigated: false,
     desc: '其他所有角色在判定陣營與類別時，都會將你視為「邪惡爪牙」。其他角色無法假扮成你。',
-    extra: '實際上屬於善良陣營（逮捕會扣聲望）！被污染時會正常被視為善良攪局者。詞條「栽贓陷害」令替罪羊假扮在場老實人。',
+    extra: '實際上屬於善良陣營（逮捕會扣聲望）！被污染時會正常被視為善良攪局者。詞條「栽贓陷害」令代罪羔羊假扮在場老實人。',
   },
   'Wanderer': {
     id: 'Wanderer', zh: '漂泊旅人', cls: 'Meddler', tier: 2, glyph: '🎒',
@@ -298,18 +298,18 @@ const ROLES = {
     id: 'Plant', zh: '臥底', cls: 'Meddler', tier: 5, glyph: '🪴',
     ability: false, lies: true, pretends: 'evilDisguise', selfConfirm: false, startInvestigated: false,
     desc: '說謊並假扮成一個「場上某名爪牙或叛徒正在假扮的身份」。第 18 小時後顯露真身並宣告剛才假扮的身份。',
-    extra: '屬於善良攪局者！若場上沒有正在假扮的邪惡，顯露時會說「找不到任何目標！」。',
+    extra: '屬於善良攪局者！若場上沒有正在假扮的邪惡，顯露時會說「我沒能找到目標！」。',
   },
   'Sawbones': {
     id: 'Sawbones', zh: '鋸骨醫', cls: 'Meddler', tier: 6, glyph: '🪚',
     ability: false, lies: false, pretends: 'notInPlayInnocent', selfConfirm: false, startInvestigated: false,
-    desc: '假扮成不在場的嫌疑老實人（誠實發言）。被調查時，若你的聲望狀態「不是良好」（即卓越或糟糕），隨機殺害一名非攪局者角色。',
+    desc: '假扮成不在場的嫌疑老實人（誠實發言）。被調查時，若你的聲望狀態「不是良好」（即優秀或糟糕），隨機殺害一名非攪局者角色。',
     extra: '僅在場上至少有 2 名爪牙時才會出現。被污染時絕不殺人。',
   },
   'Belfry': {
     id: 'Belfry', zh: '敲鐘人', cls: 'Meddler', tier: 7, glyph: '🔔',
     ability: false, lies: false, pretends: null, selfConfirm: false, startInvestigated: false, addsClockTower: true,
-    desc: '處於嫌疑名單時加入鐘樓。被調查時高喊「叮噹叮噹！」並令鐘樓額外敲響一次。',
+    desc: '處於嫌疑名單時加入鐘樓。被調查時高喊「當——當——當——當！」並令鐘樓額外敲響一次。',
     extra: '說謊或被污染時不會觸發鐘樓額外敲響。',
   },
 
@@ -431,7 +431,7 @@ const ROLES = {
   'Detractor': {
     id: 'Detractor', zh: '詆毀者', cls: 'Underling', tier: 8, glyph: '📢',
     ability: false, lies: true, pretends: 'suspected', selfConfirm: false, startInvestigated: false,
-    desc: '開局依聲望狀態污染一名老實人：卓越→非相鄰老實人；良好→相鄰老實人；糟糕→不污染。說謊並假扮嫌疑角色。',
+    desc: '開局依聲望狀態污染一名老實人：優秀→非相鄰老實人；良好→相鄰老實人；糟糕→不污染。說謊並假扮嫌疑角色。',
     extra: '必定與至少 1 名老實人相鄰。',
   },
   'Charmer': {
@@ -441,7 +441,7 @@ const ROLES = {
     extra: '是目前唯一能污染攪局者的角色！',
   },
   'Watchmaker': {
-    id: 'Watchmaker', zh: '製錶師', cls: 'Underling', tier: 9, glyph: '⚙️',
+    id: 'Watchmaker', zh: '製表師', cls: 'Underling', tier: 9, glyph: '⚙️',
     ability: false, lies: true, pretends: 'suspectedAbility', selfConfirm: false, startInvestigated: false,
     desc: '存活且未逮捕時，每當你發動任何角色的技能，時間會額外推進 1 小時。說謊並假扮帶技能的嫌疑角色。',
     extra: '留心發動技能時時鐘是否跳動！',
@@ -487,7 +487,7 @@ const ROLES = {
   'Recruiter': {
     id: 'Recruiter', zh: '招募者', cls: 'Traitor', tier: 6, glyph: '📜',
     ability: false, lies: true, pretends: 'notInPlay', selfConfirm: false, startInvestigated: false,
-    desc: '開局將場上所有「攪局者」轉化為邪惡陣營（替罪羊除外）。說謊並假扮不在場嫌疑角色。',
+    desc: '開局將場上所有「攪局者」轉化為邪惡陣營（代罪羔羊除外）。說謊並假扮不在場嫌疑角色。',
     extra: '有招募者在場時，攪局者全都必須逮捕或擊殺才能破案！',
   },
   'Interceptor': {
@@ -503,10 +503,10 @@ const ROLES = {
     extra: '留意鐘樓敲響次數，必須在第 5 次鐘響前逮捕或擊殺他！',
   },
   'Smoker': {
-    id: 'Smoker', zh: '煙鬼', cls: 'Traitor', tier: 8, glyph: '🚬',
+    id: 'Smoker', zh: '菸鬼', cls: 'Traitor', tier: 8, glyph: '🚬',
     ability: false, lies: true, pretends: 'notInPlay', selfConfirm: false, startInvestigated: false,
     desc: '存活且未逮捕時：被逮捕的爪牙不會揭露真身，且你的聲望數值將被煙霧隱藏。說謊並假扮不在場嫌疑角色。',
-    extra: '逮捕或擊殺煙鬼後聲望條即恢復可見（除非觸發「陰魂不散」）。',
+    extra: '逮捕或擊殺菸鬼後聲望條即恢復可見（除非觸發「陰魂不散」）。',
   },
   'Scrambler': {
     id: 'Scrambler', zh: '攔截者', cls: 'Traitor', tier: 9, glyph: '⚡',
@@ -582,7 +582,7 @@ const QUIRKS = {
   'Hidden Smirk':          { id: 'Hidden Smirk',          zh: '隱匿奸笑',     tier: 1, kind: 'neg', standard: true,  desc: '惡棍改為說謊並假扮成一個嫌疑角色。' },
   'Radio Interference':    { id: 'Radio Interference',    zh: '無線電干擾',   tier: 1, kind: 'neg', standard: true,  desc: '陣營比例欄中一個類別錯誤 -1，另一個類別錯誤 +1。' },
   'Medical Breakthrough':  { id: 'Medical Breakthrough',  zh: '醫學突破',     tier: 1, kind: 'neg', standard: true,  desc: '外科醫生未說謊且未受污染時，第 12 小時必定殺人。' },
-  'Paranoia':              { id: 'Paranoia',              zh: '偏執狂',       tier: 1, kind: 'neg', standard: true,  desc: '誠實的懷疑論者除非你的聲望為「卓越」，否則拒絕提供資訊。' },
+  'Paranoia':              { id: 'Paranoia',              zh: '偏執狂',       tier: 1, kind: 'neg', standard: true,  desc: '誠實的懷疑論者除非你的聲望為「優秀」，否則拒絕提供資訊。' },
   'Dirty Cop':             { id: 'Dirty Cop',             zh: '黑警',         tier: 1, kind: 'neg', standard: true,  desc: '若搭檔周圍（八方向）存在邪惡角色，搭檔會被污染。' },
   'Unholy Land':           { id: 'Unholy Land',           zh: '褻瀆之地',     tier: 1, kind: 'neg', standard: false, desc: '牧師改為說謊並假扮成懷疑論者。' },
   'Shrink':                { id: 'Shrink',                zh: '心理醫生',     tier: 1, kind: 'neg', standard: false, desc: '治療師現在將攪局者也視為邪惡角色。' },
@@ -600,12 +600,12 @@ const QUIRKS = {
 
   'Haunted':               { id: 'Haunted',               zh: '陰魂不散',     tier: 5, kind: 'neg', standard: false, desc: '叛徒即使已經被逮捕或死亡，其被動能力依然持續生效！' },
   'Ticking Clock':         { id: 'Ticking Clock',         zh: '滴答作響的時鐘',tier: 5, kind: 'neg', standard: false, desc: '若到達第 24 小時仍未破案，立刻失去 4 點聲望！' },
-  'Setup':                 { id: 'Setup',                 zh: '栽贓陷害',     tier: 5, kind: 'neg', standard: false, desc: '替罪羊現在會假扮成一個在場的老實人。' },
+  'Setup':                 { id: 'Setup',                 zh: '栽贓陷害',     tier: 5, kind: 'neg', standard: false, desc: '代罪羔羊現在會假扮成一個在場的老實人。' },
 
   'Silent Accomplice':     { id: 'Silent Accomplice',     zh: '沉默同伙',     tier: 6, kind: 'neg', standard: false, desc: '每案隨機 1 名老實人秘密轉化為邪惡陣營。' },
   'Evil Suspects':         { id: 'Evil Suspects',         zh: '邪惡嫌疑人',   tier: 6, kind: 'neg', standard: false, desc: '嫌疑名單開局僅顯示邪惡身份，隨著你調查角色逐步擴展。' },
 
-  'Anti-authoritarianism': { id: 'Anti-authoritarianism', zh: '反權威主義',   tier: 7, kind: 'neg', standard: false, desc: '若開局聲望未達「卓越」(5-6)，最多 2 名老實人開局即被污染。' },
+  'Anti-authoritarianism': { id: 'Anti-authoritarianism', zh: '反權威主義',   tier: 7, kind: 'neg', standard: false, desc: '若開局聲望未達「優秀」(5-6)，最多 2 名老實人開局即被污染。' },
   'Bad Influences':        { id: 'Bad Influences',        zh: '惡劣影響',     tier: 8, kind: 'neg', standard: false, desc: '若在場至少有 2 名攪局者，其中 1 名秘密轉化為不在場爪牙（不反映於比例）。' },
   'Perfect Crime':         { id: 'Perfect Crime',         zh: '完美犯罪',     tier: 9, kind: 'neg', standard: false, desc: '嫌疑名單開局完全空白，僅隨你調查角色逐步揭露。' },
 };
@@ -688,8 +688,8 @@ const TIER_INFO = [
   { tier: 5, title: 'T5 · 雙面臥底', sub: '解鎖黑白警/刺客/扼殺者 · 陰魂/滴答時鐘' },
   { tier: 6, title: 'T6 · 招募擾頻', sub: '解鎖招募/擾頻/鋸骨醫/圖書 · 沉默同伙' },
   { tier: 7, title: 'T7 · 鐘樓驚魂', sub: '解鎖鐘樓系6角色 · 反權威主義' },
-  { tier: 8, title: 'T8 · 頭條煙霧', sub: '解鎖煙鬼/出版商/記者 · 惡劣影響' },
-  { tier: 9, title: 'T9 · 完美犯罪', sub: '解鎖攔截/政客/魅惑/製錶 · 完美犯罪' },
+  { tier: 8, title: 'T8 · 頭條煙霧', sub: '解鎖菸鬼/出版商/記者 · 惡劣影響' },
+  { tier: 9, title: 'T9 · 完美犯罪', sub: '解鎖攔截/政客/魅惑/製表 · 完美犯罪' },
 ];
 
 
@@ -706,7 +706,7 @@ const SPEECH_CATALOG = [
     roleId: "Romantic",
     items: [
       { key: "romantic.love", label: "指向戀人", vars: ["addr"], def: "我愛 #{addr}！", sample: {"addr":4} },
-      { key: "romantic.runaway", label: "戀人被風流人士帶走", vars: [], def: "我的愛人和別人私奔了？！", sample: {} },
+      { key: "romantic.runaway", label: "戀人被風流人士帶走", vars: [], def: "我的愛人跟別人私奔了？！", sample: {} },
       { key: "romantic.self", label: "無合法戀人目標", vars: [], def: "我愛我自己！", sample: {} },
     ],
   },
@@ -714,7 +714,7 @@ const SPEECH_CATALOG = [
     roleId: "Priest",
     items: [
       { key: "priest.truth", label: "誠實發言", vars: [], def: "我是牧師。", sample: {} },
-      { key: "priest.lies", label: "說謊／被污染台詞（每行一句，隨機抽選）", vars: [], multiline: true, def: "我是牧帥。\n我是僧侶。\n我感覺不太舒服……\n我是個好牧師嗎？\n我是個聖潔的牧師嗎？\n你是來祈禱的嗎？\n我曾經是牧師。\n我將會是牧師。", sample: {} },
+      { key: "priest.lies", label: "說謊／被污染台詞（每行一句，隨機抽選）", vars: [], multiline: true, def: "我可能是牧師。\n我是個修士。\n我感覺不太好……\n我是個好牧師嗎？\n我是個神聖的牧師嗎？\n你是來祈禱的嗎？\n我曾經是牧師。\n我會成為牧師。", sample: {} },
     ],
   },
   {
@@ -741,15 +741,15 @@ const SPEECH_CATALOG = [
   {
     roleId: "Weatherman",
     items: [
-      { key: "weatherman.normal", label: "正常預報（3門牌）", vars: ["list"], def: "今日天氣預報！{list}。", sample: {"list":"#2、#5、#9"} },
-      { key: "weatherman.nomed", label: "場上無攪局者時", vars: ["list"], def: "今日天氣預報！沒有攪局者！{list}。", sample: {"list":"#2、#9"} },
+      { key: "weatherman.normal", label: "正常預報（3門牌）", vars: ["list"], def: "今日天氣預報！{list}。", sample: {"list":"#2，#5，#9"} },
+      { key: "weatherman.nomed", label: "場上無攪局者時", vars: ["list"], def: "今日天氣預報！沒有攪局者！{list}。", sample: {"list":"#2，#9"} },
     ],
   },
   {
     roleId: "Partner",
     items: [
       { key: "partner.clue", label: "公布未調查角色身份", vars: ["addr","role"], def: "#{addr} 是{role}", sample: {"addr":7,"role":"獵犬"} },
-      { key: "partner.allDone", label: "所有角色均已調查時", vars: [], def: "嗨，搭檔！", sample: {} },
+      { key: "partner.allDone", label: "所有角色均已調查時", vars: [], def: "嗨，搭檔", sample: {} },
     ],
   },
   {
@@ -761,7 +761,7 @@ const SPEECH_CATALOG = [
   {
     roleId: "Clock Maker",
     items: [
-      { key: "clockmaker.ring", label: "鐘樓響鐘時段", vars: ["h1","h2"], def: "鐘樓將在 {h1} 時至 {h2} 時之間敲響。", sample: {"h1":8,"h2":9} },
+      { key: "clockmaker.ring", label: "鐘樓響鐘時段", vars: ["h1","h2"], def: "鐘樓將在 {h1} 時至 {h2} 時之間敲響", sample: {"h1":8,"h2":9} },
       { key: "clockmaker.none", label: "版圖無鐘樓時", vars: [], def: "這座小鎮沒有鐘樓。", sample: {} },
     ],
   },
@@ -779,7 +779,7 @@ const SPEECH_CATALOG = [
   {
     roleId: "Reporter",
     items: [
-      { key: "reporter.steps", label: "距離最近邪惡步數", vars: ["n"], def: "我距離最近的邪惡身份只有 {n} 步之遙！", sample: {"n":2} },
+      { key: "reporter.steps", label: "距離最近邪惡步數", vars: ["n"], def: "我離最近的邪惡身份只有 {n} 步之遙！", sample: {"n":2} },
       { key: "reporter.none", label: "未發現邪惡時", vars: [], def: "我沒發現邪惡身份。", sample: {} },
     ],
   },
@@ -803,7 +803,7 @@ const SPEECH_CATALOG = [
     roleId: "Doppelganger",
     items: [
       { key: "doppelganger.bad", label: "目標說謊／被污染（或自身說謊）", vars: [], def: "事情不太對勁。", sample: {} },
-      { key: "doppelganger.copy", label: "成功複製目標外觀", vars: ["addr","role"], def: "（已複製 #{addr}「{role}」的外觀）", sample: {"addr":3,"role":"裁縫"} },
+      { key: "doppelganger.copy", label: "成功複製目標外觀（官方靜默切換）", vars: ["addr","role"], def: "", sample: {"addr":3,"role":"裁縫"} },
     ],
   },
   {
@@ -817,7 +817,7 @@ const SPEECH_CATALOG = [
   {
     roleId: "Therapist",
     items: [
-      { key: "therapist.count", label: "相鄰邪惡人數", vars: ["n"], def: "我有 {n} 位邪惡病人。", sample: {"n":2} },
+      { key: "therapist.count", label: "相鄰邪惡人數", vars: ["n"], def: "我有 {n} 名邪惡病人。", sample: {"n":2} },
     ],
   },
   {
@@ -861,13 +861,13 @@ const SPEECH_CATALOG = [
   {
     roleId: "Mythomaniac",
     items: [
-      { key: "mythomaniac.copy", label: "變身為嫌疑名單的老實人", vars: ["role"], def: "（已假扮成「{role}」）", sample: {"role":"記者"} },
+      { key: "mythomaniac.copy", label: "變身為嫌疑名單的老實人（官方靜默切換）", vars: ["role"], def: "", sample: {"role":"記者"} },
     ],
   },
   {
     roleId: "Good Cop",
     items: [
-      { key: "goodcop.friend", label: "好警察／壞警察發動技能", vars: ["addr"], def: "我與 #{addr} 成為了朋友，讓其變成了與我相同的陣營！", sample: {"addr":4} },
+      { key: "goodcop.friend", label: "好警察／壞警察發動技能", vars: ["addr"], def: "我和 #{addr} 成為了朋友！", sample: {"addr":4} },
     ],
   },
   {
@@ -879,21 +879,21 @@ const SPEECH_CATALOG = [
   {
     roleId: "Librarian",
     items: [
-      { key: "librarian.read", label: "公布目標門牌", vars: ["addr"], def: "我讀到了關於 #{addr} 的書。", sample: {"addr":7} },
+      { key: "librarian.read", label: "公布目標門牌（多門牌累加）", vars: ["list"], def: "我讀到了關於{list}的資料。", sample: {"list":"#7, #3"} },
     ],
   },
   {
     roleId: "Gentleman",
     items: [
-      { key: "gentleman.wait", label: "等待鐘響提示", vars: [], def: "（鐘樓敲響時將為相鄰老實人恢復技能）", sample: {} },
-      { key: "gentleman.restore", label: "鐘響恢復鄰居技能", vars: ["addr"], def: "#{addr} 的居民善用了我的服務。", sample: {"addr":3} },
+      { key: "gentleman.wait", label: "等待鐘響提示（官方開局即顯示無需服務）", vars: [], def: "", sample: {} },
+      { key: "gentleman.restore", label: "鐘響恢復鄰居技能（多門牌累加）", vars: ["list"], def: "{list} 的居民善用了我的服務。", sample: {"list":"#3"} },
       { key: "gentleman.none", label: "無可恢復目標時", vars: [], def: "抱歉，看來此時沒人需要服務。", sample: {} },
     ],
   },
   {
     roleId: "Gargoyle",
     items: [
-      { key: "gargoyle.wait", label: "等待鐘響提示", vars: [], def: "（等待鐘樓敲響……）", sample: {} },
+      { key: "gargoyle.wait", label: "等待鐘響提示（官方鐘響前靜默）", vars: [], def: "", sample: {} },
       { key: "gargoyle.see", label: "鐘響看見邪惡身份", vars: ["role"], def: "我……看見了……{role}", sample: {"role":"下毒者"} },
       { key: "gargoyle.none", label: "已無剩餘邪惡可報", vars: [], def: "沒有其他……邪惡身份……", sample: {} },
     ],
@@ -901,7 +901,7 @@ const SPEECH_CATALOG = [
   {
     roleId: "Alerter",
     items: [
-      { key: "alerter.count", label: "地點相鄰邪惡數", vars: ["loc","n"], def: "「{loc}」相鄰處有 {n} 名邪惡角色。", sample: {"loc":"犯罪現場","n":1} },
+      { key: "alerter.count", label: "地點相鄰邪惡數", vars: ["loc","n"], def: "有 {n} 個邪惡身份與{loc}相鄰。", sample: {"loc":"犯罪現場","n":1} },
     ],
   },
   {
@@ -928,13 +928,13 @@ const SPEECH_CATALOG = [
     roleId: "Bounty Hunter",
     items: [
       { key: "bountyhunter.pair", label: "公布兩個候選門牌", vars: ["a","b"], def: "我的目標是 #{a} 或 #{b}。", sample: {"a":3,"b":8} },
-      { key: "bountyhunter.none", label: "無目標時", vars: [], def: "我來晚了，沒有目標。", sample: {} },
+      { key: "bountyhunter.none", label: "無目標時", vars: [], def: "我來晚了，我沒有目標。", sample: {} },
     ],
   },
   {
     roleId: "Stalker",
     items: [
-      { key: "stalker.copy", label: "複製鄰居外觀", vars: ["addr","role"], def: "（已複製鄰居 #{addr}「{role}」的外觀）", sample: {"addr":5,"role":"記者"} },
+      { key: "stalker.copy", label: "複製鄰居外觀（官方靜默切換）", vars: ["addr","role"], def: "", sample: {"addr":5,"role":"記者"} },
     ],
   },
   {
@@ -953,7 +953,7 @@ const SPEECH_CATALOG = [
   {
     roleId: "Milkman",
     items: [
-      { key: "milkman.evilArrest", label: "轉為邪惡陣營後被逮捕時", vars: [], def: "午夜降臨之時，我會展露邪惡之姿！", sample: {} },
+      { key: "milkman.evilArrest", label: "覆盤真相：午夜轉為邪惡陣營（逮捕時不發言）", vars: [], def: "午夜降臨之時，我會展露邪惡之姿！", sample: {} },
     ],
   },
 ];
@@ -1011,15 +1011,19 @@ function getPriestLiePool() {
 // ============================================================
 
 const PRIEST_LIES = [
-  '我是牧帥。',
-  '我是僧侶。',
-  '我感覺不太舒服……',
+  '我可能是牧師。',
+  '我是個修士。',
+  '我感覺不太好……',
   '我是個好牧師嗎？',
-  '我是個聖潔的牧師嗎？',
+  '我是個神聖的牧師嗎？',
   '你是來祈禱的嗎？',
   '我曾經是牧師。',
-  '我將會是牧師。',
+  '我會成為牧師。',
 ];
+
+function formatMultiAddr(addrs) {
+  return (addrs || []).map(a => '#' + a).join(', ');
+}
 
 function randInt(min, max) {
   return Math.floor(Math.random() * (max - min + 1)) + min;
@@ -1124,7 +1128,7 @@ function effectiveRepStatus(state) {
   return rawRepStatus(state.rep);
 }
 function repStatusZh(st) {
-  return st === 'excellent' ? '卓越' : st === 'good' ? '良好' : '糟糕';
+  return st === 'excellent' ? '優秀' : st === 'good' ? '良好' : '糟糕';
 }
 function perceivedClass(tile) {
   if (tile.realRole === 'Fall Guy' && !tile.tainted) return 'Underling';
@@ -2731,7 +2735,7 @@ function computeTruthfulSpeech(state, tile, roleOverride = null) {
     if (innos.length) picks.push(pick(innos).addr);
     if (meds.length) picks.push(pick(meds).addr);
     if (evils.length) picks.push(pick(evils).addr);
-    const listStr = shuffle(picks).map(a => '#' + a).join('、');
+    const listStr = shuffle(picks).map(a => '#' + a).join('，');
     return meds.length === 0
       ? fmtSpeech('weatherman.nomed', { list: listStr })
       : fmtSpeech('weatherman.normal', { list: listStr });
@@ -2926,7 +2930,7 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
       if (meds.length) picks.push(pick(meds).addr);
       if (evils.length) picks.push(pick(evils).addr);
       const sh = shuffle(picks);
-      const listStr = sh.map(a => '#' + a).join('、');
+      const listStr = sh.map(a => '#' + a).join('，');
       const txt = meds.length === 0 ? fmtSpeech('weatherman.nomed', { list: listStr }) : fmtSpeech('weatherman.normal', { list: listStr });
       pushAnnouncement(tile, txt, state.time, sh, txt, false);
     } else {
@@ -2936,7 +2940,7 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
       }
       const sh = goods.slice(0, 3).map(t => t.addr);
       const truthMsg = computeTruthfulSpeech(state, tile, 'Weatherman');
-      pushAnnouncement(tile, fmtSpeech('weatherman.normal', { list: sh.map(a => '#' + a).join('、') }), state.time, sh, truthMsg, true);
+      pushAnnouncement(tile, fmtSpeech('weatherman.normal', { list: sh.map(a => '#' + a).join('，') }), state.time, sh, truthMsg, true);
     }
   }
   else if (role === 'Partner') {
@@ -3229,7 +3233,9 @@ function triggerInvestigateAnnouncement(state, tile, isStart = false) {
     }
   }
   else if (role === 'Gentleman') {
-    pushAnnouncement(tile, fmtSpeech('gentleman.wait'), state.time, [], null, false);
+    // Exact Steam Gentleman.get_hasInfo() = true from 0h -> GENTLEMAN [no_hits] until a neighbor is restored
+    const txt = fmtSpeech('gentleman.none');
+    pushAnnouncement(tile, txt, state.time, [], txt, false);
   }
   else if (role === 'Plant' && tile.meta.plantNoTargets) {
     const txt = fmtSpeech('plant.none');
@@ -3302,7 +3308,14 @@ function triggerLibrarianNext(state, tile) {
     const addr = tile.meta.libQueue[idx];
     const lying = isActingLying(tile);
     const trueAddr = (tile.meta.libTrueQueue && tile.meta.libTrueQueue[idx]) || addr;
-    pushAnnouncement(tile, fmtSpeech('librarian.read', { addr }), state.time, [addr], fmtSpeech('librarian.read', { addr: trueAddr }), lying);
+    // Exact Steam Librarian.getInfo(): accumulates all read targets into CaseHelper.getSimpleMultiAddress ("#7, #3")
+    tile.meta.libReadAddrs = [...(tile.meta.libReadAddrs || []), addr];
+    tile.meta.libTrueReadAddrs = [...(tile.meta.libTrueReadAddrs || []), trueAddr];
+    const listStr = formatMultiAddr(tile.meta.libReadAddrs);
+    const trueListStr = formatMultiAddr(tile.meta.libTrueReadAddrs);
+    const txt = fmtSpeech('librarian.read', { list: listStr, addr: listStr });
+    const truthTxt = fmtSpeech('librarian.read', { list: trueListStr, addr: trueListStr });
+    tile.announcements = [{ text: txt, hour: state.time, refs: tile.meta.libReadAddrs.slice(), truthText: truthTxt, wasLie: lying }];
   }
 }
 
@@ -3349,10 +3362,14 @@ function ringClockTower(state, hour, forcedExtra = false) {
   }
 
   // 4. Gentleman (investigated & alive)
+  // Exact Steam Gentleman.onLocationTriggeredAction() & generateInfoString():
+  // accumulates refreshed_ids and formats via CaseHelper.getSimpleMultiAddress ("#3, #5");
+  // if no new hit on a later ring, preserves existing refreshed_ids rather than overwriting with no_hits!
   for (const t of roles) {
     if (t.shownRole === 'Gentleman' && t.investigated && !t.dead) {
       const lying = isActingLying(t);
       const noneTxt = fmtSpeech('gentleman.none');
+      const prevIds = t.meta.gentlemanRefreshed || [];
       if (!lying) {
         const adjSpent = getAdjacentRoles(state, t.idx).filter(nb =>
           !nb.dead && nb.realClass === 'Innocent' && isAbilityRoleId(nb.shownRole) && nb.abilityUsed
@@ -3360,14 +3377,17 @@ function ringClockTower(state, hour, forcedExtra = false) {
         if (adjSpent.length > 0) {
           const target = pick(adjSpent);
           target.abilityUsed = false;
-          const txt = fmtSpeech('gentleman.restore', { addr: target.addr });
-          pushAnnouncement(t, txt, state.time, [target.addr], txt, false);
+          const nextIds = uniq([...prevIds, target.addr]);
+          t.meta.gentlemanRefreshed = nextIds;
+          const listStr = formatMultiAddr(nextIds);
+          const txt = fmtSpeech('gentleman.restore', { list: listStr, addr: listStr });
+          t.announcements = [{ text: txt, hour: state.time, refs: nextIds.slice(), truthText: txt, wasLie: false }];
           addLog(state, `🎩 #${t.addr} 紳士恢復了 #${target.addr} 的技能！`, 'good');
-        } else {
-          pushAnnouncement(t, noneTxt, state.time, [], noneTxt, false);
+        } else if (prevIds.length === 0) {
+          t.announcements = [{ text: noneTxt, hour: state.time, refs: [], truthText: noneTxt, wasLie: false }];
         }
-      } else {
-        pushAnnouncement(t, noneTxt, state.time, [], noneTxt, true);
+      } else if (prevIds.length === 0) {
+        t.announcements = [{ text: noneTxt, hour: state.time, refs: [], truthText: noneTxt, wasLie: true }];
       }
     }
   }
@@ -3512,7 +3532,7 @@ function advanceTime(state, hours) {
         if (milk.alignment === 'good') {
           milk.alignment = 'evil';
           milk.meta.turnedEvilBy = '第24小時黑化';
-          addLog(state, `🥛 午夜第 24 小時已至……送奶工悄然倒戈為邪惡陣營！`, 'danger');
+          addLog(state, `🥛 午夜第 24 小時已至……送乳員悄然倒戈為邪惡陣營！`, 'danger');
         }
       }
     }
@@ -3597,6 +3617,11 @@ function investigateTile(state, idx) {
   const blocker = isInvestigationBlocked(state, tile);
   if (blocker) {
     tile.attemptedLocked = true;
+    // Exact TravelAgent.stopped_investigation tracking for post-game truth review & hover focus
+    if (blocker === '旅行社代理') {
+      const ta = getRoleTiles(state).find(t => t.realRole === 'Travel Agent' && !t.dead && !t.arrested && !t.tainted);
+      if (ta) ta.meta.blockedAddr = tile.addr;
+    }
     addLog(state, `🔒 嘗試調查 #${tile.addr} 失敗（無人應門或門被鎖住，消耗 2 小時）。`, 'warn');
     advanceTime(state, 2);
     return { ok: true, blocked: true };
@@ -3755,11 +3780,6 @@ function arrestTile(state, idx) {
     addVisibleSuspect(state, tile);
     const alignStr = tile.alignment === 'evil' ? '邪惡' : '善良';
     addLog(state, `⛓️ 逮捕了 #${tile.addr}！真實身份：「${getRoleZh(tile.realRole)}」（${alignStr}）。`, tile.alignment === 'evil' ? 'good' : 'danger');
-    if (tile.realRole === 'Milkman' && tile.alignment === 'evil') {
-      const mMsg = fmtSpeech('milkman.evilArrest');
-      pushAnnouncement(tile, mMsg, state.time, [], mMsg, false);
-      addLog(state, `🥛 #${tile.addr} 送奶工：${mMsg}`, 'warn');
-    }
   }
 
   // Reputation change
@@ -3958,7 +3978,7 @@ function executeAbility(state, actorIdx, rawTargets) {
       actor.abilityUsed = false;
       actor.meta.abilityDisguise = { roleId: target.shownRole, targetAddr: target.addr };
       const msg = fmtSpeech('doppelganger.copy', { addr: target.addr, role: getRoleZh(target.shownRole) });
-      pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
+      if (msg && msg.trim()) pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
       if (target.shownRole === 'Researcher') {
         triggerInvestigateAnnouncement(state, actor, false);
       }
@@ -4001,7 +4021,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     if (pickedRoleId === 'Surgeon' && state.time >= 12) actor.meta.surgeonTripped = true;
     if (pickedRoleId === 'Librarian') actor.meta.libStartHour = state.time;
     const msg = fmtSpeech('mythomaniac.copy', { role: getRoleZh(pickedRoleId) });
-    pushAnnouncement(actor, msg, state.time, [], msg, false);
+    if (msg && msg.trim()) pushAnnouncement(actor, msg, state.time, [], msg, false);
     if (!isAbilityRoleId(pickedRoleId) || pickedRoleId === 'Researcher') {
       triggerInvestigateAnnouncement(state, actor, false);
     }
@@ -4041,7 +4061,7 @@ function executeAbility(state, actorIdx, rawTargets) {
     if (target.shownRole === 'Surgeon' && state.time >= 12) actor.meta.surgeonTripped = true;
     if (target.shownRole === 'Librarian') actor.meta.libStartHour = state.time;
     const msg = fmtSpeech('stalker.copy', { addr: target.addr, role: getRoleZh(target.shownRole) });
-    pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
+    if (msg && msg.trim()) pushAnnouncement(actor, msg, state.time, [target.addr], msg, false);
     if (!isAbilityRoleId(target.shownRole) || target.shownRole === 'Researcher') {
       triggerInvestigateAnnouncement(state, actor, false);
     }
@@ -4085,12 +4105,13 @@ function checkWin(state) {
       delta += 1;
       repBreakdown.push('疾速正義(≤12h) +1');
     }
-    // Publisher bonus
+    // Publisher bonus (also records Publisher.regained for post-game truth review!)
     for (const t of getRoleTiles(state)) {
       if (t.shownRole === 'Publisher' && t.investigated && t.meta.publisherTruthful && t.meta.publisherClientAddr) {
         const client = getTileByAddr(state, t.meta.publisherClientAddr);
         if (client && !client.investigated && !client.dead && !client.arrested) {
           delta += 1;
+          t.meta.publisherRegained = true;
           repBreakdown.push(`出版商客戶 #${client.addr} 平安 +1`);
         }
       }
@@ -4118,18 +4139,99 @@ function triggerLoss(state, reason) {
 // ============================================================
 // Spatial Highlighting Helper (for Mobile Board QoL!)
 // ============================================================
-function getHighlightsForTile(state, tile) {
+function getHighlightsForTile(state, tile, showingTruth = true) {
   if (!tile) return [];
   const res = new Set();
   const size = state.size;
+  const addAddr = addr => {
+    if (addr == null) return;
+    const t = getTileByAddr(state, addr);
+    if (t) res.add(t.idx);
+  };
+
+  // Post-game Reveal All: exact Steam BoardVisualManager.checkEndHover() dual focus!
+  // showingTruth=true -> checkEndHoverTruthFocus() / getRevealLines() (true action targets)
+  // showingTruth=false -> checkEndInfoHoverFocus() (original pre-truth speech focus, even if dead/obscured)
+  if (state.revealAll && tile.type === 'role') {
+    if (showingTruth) {
+      const m = tile.meta || {};
+      const myZh = getRoleZh(tile.realRole);
+      const roles = getRoleTiles(state);
+      for (const a of (m.killedAddrs || [])) addAddr(a);
+      for (const o of roles) {
+        if (o.dead && o.meta?.killedBy === myZh) res.add(o.idx);
+        if (o.tainted && o.meta?.taintedBy === myZh) res.add(o.idx);
+        if (tile.realRole === 'Kingpin' && o.meta?.turnedEvilBy === myZh) res.add(o.idx);
+        if (tile.realRole === 'Barkeep' && o.meta?.barkeepCreated) res.add(o.idx);
+        if (o.meta?.convertedBy?.includes(`(#${tile.addr})`)) res.add(o.idx);
+      }
+      for (const a of (m.taintedAddrs || [])) addAddr(a);
+      for (const a of (m.turnedAddrs || [])) addAddr(a);
+      for (const a of (m.recruitedAddrs || [])) addAddr(a);
+      for (const a of (m.convertedAddrs || [])) addAddr(a);
+      for (const a of (m.obscuredAddrs || [])) addAddr(a);
+      addAddr(m.bhTargetAddr);
+      addAddr(m.barkeepTargetAddr);
+      addAddr(m.obscuredAddr);
+      addAddr(m.lockedAddr);
+      addAddr(m.blockedAddr);
+      addAddr(m.wannabeTargetAddr);
+      addAddr(m.abilityDisguise?.targetAddr);
+      addAddr(m.publisherClientAddr);
+      // Recruiter::checkEndHoverTruthFocus() highlights all Meddlers!
+      if (tile.realRole === 'Recruiter' && !tile.tainted) {
+        for (const o of roles) {
+          if (o.idx !== tile.idx && perceivedClass(o) === 'Meddler') res.add(o.idx);
+        }
+      }
+      res.delete(tile.idx);
+      return [...res];
+    }
+    // showingTruth === false (flipped to pre-truth original speech): fall through to speech focus
+    // allowing dead & obscured roles and resolving against the revealed real Crime Scene!
+    const role = tile.shownRole;
+    for (const ann of (tile.announcements || [])) {
+      if (ann.refs) for (const addr of ann.refs) addAddr(addr);
+    }
+    if (role === 'Therapist' || role === 'Gentleman') {
+      for (const b of state.board) if (b.type === 'role' && isAdjacent(tile.idx, b.idx, size)) res.add(b.idx);
+    } else if (role === 'Hermit' || role === 'Stalker') {
+      for (const b of state.board) if (b.type === 'role' && isSurrounding(tile.idx, b.idx, size)) res.add(b.idx);
+    } else if (role === 'Blood Hound') {
+      const c = getCoords(tile.idx, size);
+      for (const b of state.board) {
+        const bc = getCoords(b.idx, size);
+        if (b.type === 'role' && b.idx !== tile.idx && (bc.r === c.r || bc.c === c.c)) res.add(b.idx);
+      }
+    } else if (role === 'Teacher') {
+      const c = getCoords(tile.idx, size).c;
+      for (const b of state.board) {
+        if (b.type === 'role' && Math.abs(getCoords(b.idx, size).c - c) === 1) res.add(b.idx);
+      }
+    } else if (role === 'Broker' || role === 'Witness' || role === 'Iconographer') {
+      const csLoc = state.board.find(b => b.type === 'location' && b.locType === 'Crime Scene');
+      if (csLoc) {
+        if (role === 'Witness') res.add(csLoc.idx);
+        else if (role === 'Broker') {
+          for (const b of state.board) if (b.type === 'role' && isSurrounding(csLoc.idx, b.idx, size)) res.add(b.idx);
+        } else if (role === 'Iconographer') {
+          const myD = manhattan(tile.idx, csLoc.idx, size);
+          for (const b of state.board) if (b.type === 'role' && manhattan(b.idx, csLoc.idx, size) < myD) res.add(b.idx);
+        }
+      }
+    } else if (role === 'Alerter' && tile.meta?.alerterLocIdx !== undefined) {
+      for (const b of state.board) if (b.type === 'role' && isAdjacent(tile.meta.alerterLocIdx, b.idx, size)) res.add(b.idx);
+    }
+    return [...res];
+  }
+
   if (tile.type === 'role' && tile.investigated && !tile.obscured && !tile.dead) {
     const role = tile.shownRole;
     // Highlight any referenced #X addresses
     for (const ann of tile.announcements) {
       if (ann.refs) {
         for (const addr of ann.refs) {
-          const t = getTileByAddr(state, addr);
-          if (t) res.add(t.idx);
+          addAddr(addr);
         }
       }
     }

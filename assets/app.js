@@ -1520,9 +1520,29 @@ function onTileClick(idx) {
     }
   }
 
-  // Normal selection
+  // Normal selection (in Reveal All mode, tapping an already-selected role card with pre-truth speech flips Truth <-> Pre-truth!)
   if (tile.type === 'empty') return;
   g.confirmArrestIdx = null;
+  if (g.revealAll && tile.type === 'role' && g.selectedIdx === idx) {
+    const hasPre = Boolean(tile.announcements?.some(a => a?.text?.trim()));
+    if (hasPre) {
+      if (!g.truthFlipped) g.truthFlipped = {};
+      g.truthFlipped[idx] = !g.truthFlipped[idx];
+    }
+  }
+  g.selectedIdx = idx;
+  render();
+}
+
+function toggleCardTruthView(ev, idx) {
+  if (ev) ev.stopPropagation();
+  const g = APP.game;
+  if (!g || !g.revealAll) return;
+  const tile = g.board[idx];
+  if (!tile || tile.type !== 'role') return;
+  if (!tile.announcements?.some(a => a?.text?.trim())) return;
+  if (!g.truthFlipped) g.truthFlipped = {};
+  g.truthFlipped[idx] = !g.truthFlipped[idx];
   g.selectedIdx = idx;
   render();
 }
@@ -1833,7 +1853,8 @@ function suspectLabel(role, mark) {
 }
 function cycleSuspectMark(roleId) {
   const g=APP.game, role=ROLES[roleId];
-  if (!g || !role || !g.visibleSuspects.includes(roleId)) return;
+  const activeRoster = g.revealAll ? g.suspectList : g.visibleSuspects;
+  if (!g || !role || !activeRoster.includes(roleId)) return;
   const next=((g.suspectMarks[roleId]||0)+1)%4;
   g.suspectMarks[roleId]=next;
   // The side panel and expanded list can coexist. Keep the entire board,
@@ -1867,7 +1888,9 @@ function switchRosterLayout() {
   saveMeta();
 }
 function renderSuspectsDrawer(g) {
-  if(!g.visibleSuspects.length) return '<p class="dim">「完美犯罪」生效中，調查後才會加入嫌疑人。</p>';
+  // Exact SuspectListVisualManager.revealAllSuspects(): Reveal Truth reveals the full suspect list!
+  const rosterIds = g.revealAll ? g.suspectList : g.visibleSuspects;
+  if(!rosterIds.length) return '<p class="dim">「完美犯罪」生效中，調查後才會加入嫌疑人。</p>';
   const single=APP.meta.rosterLayout==='single';
   const renderPerson=id=>{
     const r=ROLES[id], mk=g.suspectMarks[id]||0;
@@ -1878,7 +1901,7 @@ function renderSuspectsDrawer(g) {
     return single?`<div class="roster-line">${button}<button class="profile-shortcut" aria-label="${esc(r.zh)}的角色資料" onclick="openRoleModal('${id}')">${icon('info')}</button></div>`:button;
   };
   // Never expose insertion order. Active roles enter the underlying set before decoys.
-  const visible=new Set(g.visibleSuspects);
+  const visible=new Set(rosterIds);
   const ids=ROLE_LIST.filter(r=>visible.has(r.id)).map(r=>r.id);
   if(single) return `<div class="roster-single">${ids.map(renderPerson).join('')}</div>`;
   return `<div class="roster-chips">${ids.map(renderPerson).join('')}</div>`;
@@ -1936,6 +1959,15 @@ function renderSuspectsDrawer(g) {
 function toggleRevealAll() {
   if (!APP.game || APP.game.status==='playing') return;
   APP.game.revealAll = !APP.game.revealAll;
+  APP.game.truthFlipped = {};
+  // Exact Steam reveal_all_clears_drawings feel (non-destructive): auto-hide board notes/pins during Reveal Truth
+  if (APP.game.revealAll) {
+    APP._prevHideAnnotations = APP.hideAnnotations;
+    APP.hideAnnotations = true;
+  } else if (APP._prevHideAnnotations !== undefined) {
+    APP.hideAnnotations = APP._prevHideAnnotations;
+    delete APP._prevHideAnnotations;
+  }
   render();
 }
 
@@ -2421,7 +2453,8 @@ function renderGame(){
   const raw=rawRepStatus(g.rep),ratio=g.revealAll?g.trueRatio:g.displayRatio;
   const selTile=g.selectedIdx!==null?g.board[g.selectedIdx]:null;
   const pa=g.pendingAbility, paActor=pa?g.board[pa.actorIdx]:null,paCfg=paActor?getAbilityConfig(paActor):null;
-  const highlights=(selTile&&!pa)?getHighlightsForTile(g,selTile):[];
+  const selShowingTruth = !(g.revealAll && selTile && g.truthFlipped && g.truthFlipped[selTile.idx]);
+  const highlights=(selTile&&!pa)?getHighlightsForTile(g,selTile,selShowingTruth):[];
   const activeQuirkCount=g.quirks.length+(g.publicUnrest?1:0);
   const tray=renderStampsTray(g,run);
   return `<section class="game-shell ${pa?'aiming':''} ${g.status}" data-size="${g.size}">
@@ -2472,7 +2505,7 @@ function renderGame(){
         </div>
       </div>
       <aside class="roster">
-        <header><button class="expand-roster" onclick="APP.modal={type:'suspects'};render()" aria-label="展開嫌疑名單及標記說明">${icon('people')}嫌疑名單 <small>${g.visibleSuspects.length}</small></button>${rosterSwitch()}</header>
+        <header><button class="expand-roster" onclick="APP.modal={type:'suspects'};render()" aria-label="展開嫌疑名單及標記說明">${icon('people')}嫌疑名單 <small>${(g.revealAll ? g.suspectList : g.visibleSuspects).length}</small></button>${rosterSwitch()}</header>
         <div class="roster-list" data-roster-list>${renderSuspectsDrawer(g)}</div>
         <div class="roster-guide">輕點標記 · 長按詳情</div>
       </aside>
@@ -2508,13 +2541,29 @@ function getTruthReviewLines(g, tile) {
   const myZh = getRoleZh(tile.realRole);
   const roles = (g?.board || []).filter(o => o.type === 'role');
   const sortAddrs = arr => uniq(arr.filter(n => n != null)).sort((a, b) => a - b);
+  const fmtAddrs = arr => arr.map(a => '#' + a).join(', ');
 
+  // MILKMAN [truth] -> "午夜降臨之時，我會展露邪惡之姿！"
+  if (tile.realRole === 'Milkman' && m.turnedEvilBy) {
+    lines.push('午夜降臨之時，我會展露邪惡之姿！');
+  }
+
+  // PUBLISHER [truth] -> "因為你信任我，我還給了你 1 點聲望！"
+  if (m.publisherRegained) {
+    lines.push('因為你信任我，我還給了你 1 點聲望！');
+  }
+
+  // Kills: SURGIN [truth] -> "我在 {1} 時擊殺了 #{2}" | RoleDefault [killed_many] -> "我擊殺了{1}。"
   const killedTargets = sortAddrs([
     ...(m.killedAddrs || []),
     ...roles.filter(o => o.dead && o.meta?.killedBy === myZh).map(o => o.addr),
   ]);
-  if (killedTargets.length) lines.push(`我擊殺了 ${killedTargets.map(a => '#' + a).join('、')}。`);
+  if (killedTargets.length) {
+    const killedStr = fmtAddrs(killedTargets);
+    lines.push(tile.realRole === 'Surgeon' ? `我在 12 時擊殺了 ${killedStr}` : `我擊殺了${killedStr}。`);
+  }
 
+  // RoleDefault [transformed] -> "我把 #{1} 變成了{2}。"
   const barkeepTarget = m.barkeepTargetAddr
     || (tile.realRole === 'Barkeep' ? roles.find(o => o.meta?.barkeepCreated)?.addr : null);
   if (barkeepTarget) lines.push(`我把 #${barkeepTarget} 變成了${fmtRoleNameHtml('Drunkard')}。`);
@@ -2523,13 +2572,17 @@ function getTruthReviewLines(g, tile) {
     ...(m.turnedAddrs || []),
     ...(tile.realRole === 'Kingpin' ? roles.filter(o => o.meta?.turnedEvilBy === myZh).map(o => o.addr) : []),
   ]);
-  if (turnedTargets.length) lines.push(`我策反了 ${turnedTargets.map(a => '#' + a).join('、')}。`);
 
-  const recruitedTargets = sortAddrs([
-    ...(m.recruitedAddrs || []),
-    ...(tile.realRole === 'Recruiter' ? roles.filter(o => o.meta?.turnedEvilBy === myZh).map(o => o.addr) : []),
-  ]);
-  if (recruitedTargets.length) lines.push(`我招募了 ${recruitedTargets.map(a => '#' + a).join('、')}。`);
+  // RECRUITER [truth] -> "我讓所有攪局者都變邪惡了。"
+  if (tile.realRole === 'Recruiter' && !tile.tainted) {
+    lines.push('我讓所有攪局者都變邪惡了。');
+  } else {
+    const recruitedTargets = sortAddrs([
+      ...(m.recruitedAddrs || []),
+      ...(tile.realRole === 'Recruiter' ? roles.filter(o => o.meta?.turnedEvilBy === myZh).map(o => o.addr) : []),
+    ]);
+    if (recruitedTargets.length) lines.push(`我讓${fmtAddrs(recruitedTargets)}加入了邪惡陣營。`);
+  }
 
   const summaryTaints = [];
   if (m.actionSummary) {
@@ -2542,23 +2595,42 @@ function getTruthReviewLines(g, tile) {
     ...roles.filter(o => o.tainted && o.meta?.taintedBy === myZh).map(o => o.addr),
     ...summaryTaints,
   ]);
-  if (taintedTargets.length) lines.push(`我玷汙了 ${taintedTargets.map(a => '#' + a).join('、')}。`);
 
+  // KINGPIN [truth] -> "我玷汙了 #{1}，還讓 #{2} 變邪惡。" | RoleDefault [tainted_many] -> "我玷汙了 {1}。"
+  if (tile.realRole === 'Kingpin' && taintedTargets.length && turnedTargets.length) {
+    lines.push(`我玷汙了 ${fmtAddrs(taintedTargets)}，還讓 ${fmtAddrs(turnedTargets)} 變邪惡。`);
+  } else {
+    if (turnedTargets.length) lines.push(`我讓${fmtAddrs(turnedTargets)}加入了邪惡陣營。`);
+    if (taintedTargets.length) lines.push(`我玷汙了 ${fmtAddrs(taintedTargets)}。`);
+  }
+
+  // RoleDefault [obs_many] -> "我遮蔽了 {1}。"
   const obscuredTargets = sortAddrs([
     ...(m.obscuredAddr ? [m.obscuredAddr] : []),
     ...(m.obscuredAddrs || []),
   ]);
-  if (obscuredTargets.length) lines.push(`我遮蔽了 ${obscuredTargets.map(a => '#' + a).join('、')}。`);
+  if (obscuredTargets.length) lines.push(`我遮蔽了 ${fmtAddrs(obscuredTargets)}。`);
 
-  if (m.lockedAddr) lines.push(`我鎖住了 #${m.lockedAddr}。`);
-  if (m.wannabeTargetAddr) lines.push(`我揭露了 #${m.wannabeTargetAddr}。`);
+  // RoleDefault [blk_many] (Landlord & Travel Agent) -> "我不允許你調查 {1}。"
+  const blockedTargets = sortAddrs([
+    ...(m.lockedAddr ? [m.lockedAddr] : []),
+    ...(m.blockedAddr ? [m.blockedAddr] : []),
+  ]);
+  if (blockedTargets.length) lines.push(`我不允許你調查 ${fmtAddrs(blockedTargets)}。`);
 
+  // WANNABE [truth] -> "我揭示了 #{1}。"
+  if (m.wannabeTargetAddr) lines.push(`我揭示了 #${m.wannabeTargetAddr}。`);
+
+  // RoleDefault [evil_many] / [good_many] -> "我讓{1}加入了邪惡／善良陣營。"
   const convertedTargets = sortAddrs([
     ...(m.convertedAddrs || []),
     ...roles.filter(o => o.meta?.convertedBy?.includes(`(#${tile.addr})`)).map(o => o.addr),
   ]);
-  if (convertedTargets.length) lines.push(`我轉化了 ${convertedTargets.map(a => '#' + a).join('、')}。`);
+  if (convertedTargets.length) {
+    lines.push(`我讓${fmtAddrs(convertedTargets)}加入了${tile.alignment === 'evil' ? '邪惡' : '善良'}陣營。`);
+  }
 
+  // Default Truth -> "我偽裝成了{1}。"
   if (m.abilityDisguise?.roleId) {
     const tgt = m.abilityDisguise.targetAddr ? `（#${m.abilityDisguise.targetAddr}）` : '';
     lines.push(`我偽裝成了${fmtRoleNameHtml(m.abilityDisguise.roleId)}${tgt}。`);
@@ -2567,18 +2639,20 @@ function getTruthReviewLines(g, tile) {
   } else if (m.plantDisguise && m.plantDisguise !== tile.realRole) {
     lines.push(`我偽裝成了${fmtRoleNameHtml(m.plantDisguise)}。`);
   }
-  if (tile.fakeRevealRole) lines.push(`我假扮成${fmtRoleNameHtml(tile.fakeRevealRole)}。`);
+  // PREACHER [truth] -> "我將自己揭示為{1}。" (only when actually arrested!)
+  if (tile.fakeRevealRole && tile.arrested) lines.push(`我將自己揭示為${fmtRoleNameHtml(tile.fakeRevealRole)}。`);
   if (tile.transformedFrom && lines.length < 2 && !m.barkeepCreated) {
     lines.push(`原為${fmtRoleNameHtml(tile.transformedFrom)}。`);
   }
   return lines;
 }
 function renderTruthMarks(tile) {
+  // Exact Steam CharacterSymbolController::updateSymbols() order: arrested, tainted, dead, obscured
   const parts = [];
-  if (tile.obscured) parts.push(truthObscuredArt());
-  if (tile.tainted) parts.push(truthTaintArt());
   if (tile.arrested) parts.push(truthCuffsArt());
+  if (tile.tainted) parts.push(truthTaintArt());
   if (tile.dead) parts.push(truthSkullArt());
+  if (tile.obscured) parts.push(truthObscuredArt());
   return parts.length ? `<span class="truth-marks">${parts.join('')}</span>` : '';
 }
 function renderTile(g,tile,highlights,pa,actor,cfg){
@@ -2610,10 +2684,17 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   const timeBadge=timeVal?`<span class="t-time-mark" aria-hidden="true">${esc(timeVal)}</span>`:'';
   const statement=tile.announcements?.slice().reverse().find(a=>a?.text?.trim());
   const obscured=tile.obscured&&!g.revealAll;
-  const rawMini=!truthMode && statement && !tile.dead ? statement.text.trim() : '';
+  const rawPreTruth=statement ? statement.text.trim() : '';
+  const hasPreTruth=Boolean(truthMode && rawPreTruth);
+  const showingPre=Boolean(hasPreTruth && g.truthFlipped && g.truthFlipped[tile.idx]);
+  if(showingPre) classes.push('showing-pre');
+  const rawMini=!truthMode && rawPreTruth && !tile.dead ? rawPreTruth : '';
   const mini=rawMini ? (obscured?obscureText(rawMini):rawMini) : '';
   const miniHtml=rawMini ? (obscured?renderObscuredSpeech(rawMini):esc(rawMini)) : '';
-  const reviewLines=truthMode ? getTruthReviewLines(g, tile) : [];
+  const reviewLines=truthMode && !showingPre ? getTruthReviewLines(g, tile) : [];
+  const truthFlipBtn=hasPreTruth
+    ? `<span class="truth-flip-btn${showingPre?' is-pre':''}" role="button" title="${showingPre?'切回真相行動':'切換查看原本口供'}" aria-label="${showingPre?'切回真相行動':'切換查看原本口供'}" onclick="toggleCardTruthView(event,${tile.idx})">⇄</span>`
+    : '';
   let face;
   if (vis.isDoor){
     face=`<span class="door-face"><b class="door-plate${lie}">${String(tile.addr).padStart(2,'0')}</b><i></i></span>
@@ -2630,11 +2711,14 @@ function renderTile(g,tile,highlights,pa,actor,cfg){
   }else{
     classes.push('file-card');
     if(truthMode){
-      face=`<span class="t-addr">${addr}</span>
+      const quoteBlock = showingPre
+        ? `<span class="file-quote ${rawPreTruth.length<=7?'brief':''}"><span>${esc(rawPreTruth)}</span></span>`
+        : (reviewLines.length?`<span class="file-quote truth-review ${reviewLines.length>=2?'multi':''}">${reviewLines.map(l=>`<span class="rv-line">${l}</span>`).join('')}</span>`:'');
+      face=`<span class="t-addr">${addr}</span>${truthFlipBtn}
         <span class="file-person name-${Math.min(vis.name.length,5)}">
           <span class="file-symbol">${visualArt(vis)}</span><span class="file-name">${esc(vis.name)}</span>
         </span>
-        ${reviewLines.length?`<span class="file-quote truth-review ${reviewLines.length>=2?'multi':''}">${reviewLines.map(l=>`<span class="rv-line">${l}</span>`).join('')}</span>`:''}`;
+        ${quoteBlock}`;
     }else{
       face=`<span class="t-addr">${addr}</span>
         <span class="file-person name-${Math.min(vis.name.length,5)}">
@@ -2965,6 +3049,8 @@ function renderInspector(g, tile) {
     if (tile.meta.actionSummary) bits.push(`技能紀錄：${tile.meta.actionSummary}`);
     if (tile.meta.taintedAddrs?.length && !tile.meta.actionSummary) bits.push(`玷汙目標：${tile.meta.taintedAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.lockedAddr) bits.push(`房東鎖門：#${tile.meta.lockedAddr}`);
+    if (tile.meta.blockedAddr) bits.push(`旅行社代理阻擋調查：#${tile.meta.blockedAddr}`);
+    if (tile.meta.publisherRegained) bits.push(`出版商獎勵：恢復 1 點聲望`);
     if (tile.meta.obscuredAddr) bits.push(`幽魂模糊：#${tile.meta.obscuredAddr}`);
     if (tile.meta.obscuredAddrs?.length) bits.push(`遮蔽目標：${tile.meta.obscuredAddrs.map(a=>'#'+a).join('、')}`);
     if (tile.meta.bhTargetAddr) bits.push(`賞金獵人污染目標：#${tile.meta.bhTargetAddr}`);
@@ -2999,6 +3085,13 @@ function renderInspector(g, tile) {
       ${speechHtml}
       ${truthSpeechHtml}
       ${truthHtml}
+      ${g.revealAll && nonEmptyAnns.length > 0 ? `
+        <div class="insp-actions" style="margin-top:6px">
+          <button class="btn btn-sm" onclick="toggleCardTruthView(event,${tile.idx})">
+            ⇄ ${g.truthFlipped && g.truthFlipped[tile.idx] ? '卡面切回真相行動' : '卡面查看原本口供'}
+          </button>
+        </div>
+      ` : ''}
 
       ${g.status === 'playing' && !g.pendingAbility && (canInvestigate||canArrest||canAbility) ? `
         <div class="insp-actions">
@@ -3548,19 +3641,19 @@ function renderModal() {
       <div class="codex-item">
         <strong>基本操作與規則</strong>
         <div class="codex-item-desc" style="line-height:1.6">
-          • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
+          • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送乳員等轉化的邪惡角色）。<br>
           • <b>主線模式：</b>簡單模式（-0.17 難度，6–9 案，T7 起 4×4，無公眾動盪）、標準模式（6–10 案，T5 起 4×4，T7 起尾段公眾動盪）、挑戰模式（+0.15 難度，7–11 案，T3 起 4×4，T5 起第 1 案後即入負面局後池並於尾段觸發公眾動盪）。<br>
           • <b>調查（+2h）：</b>直接快速連敲任一未調查門牌兩下即可調查（無須先選中）。亦可先點選再按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
           • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與標記」可按門牌比對線索，點選一項返回棋盤。<br>
-          • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片左下角。<br>
+          • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片頂部空白欄（不會影響口供文字排版）。<br>
           • <b>模擬橫向模式：</b>直向手機在系統開啟「直向鎖定」時，可點首頁右上角的對角箭嘴按鈕切換至橫向全畫面遊玩，返回首頁再按一次即可切回直向。<br>
           • <b>嫌疑名單：</b>點角色可輪換標記（排除、確認、存疑、清除）。長按角色可查看技能。點「單列」或「緊湊」切換排版。<br>
           • <b>空間高亮：</b>點擊已調查角色時，版圖會自動高亮與其技能/口供相關的鄰居、行列、地點或門牌號。<br>
           • <b>模糊狀態：</b>隱藏文字但保留所有數字、#門牌號與標點符號，仍可據此推理！<br>
-          • <b>時間與鐘樓：</b>多數事件（私家偵探10h、外科醫生12h、臥底18h、送奶工24h、連環殺手每9h、職業殺手每4h、鐘樓敲響）皆隨時間推進自動觸發。
+          • <b>時間與鐘樓：</b>多數事件（私家偵探10h、外科醫生12h、臥底18h、送乳員24h、連環殺手每9h、職業殺手每4h、鐘樓敲響）皆隨時間推進自動觸發。
         </div>
       </div>
 
@@ -3807,7 +3900,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='20261225rea4';
+const offlineBuild='20261225rea7';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
