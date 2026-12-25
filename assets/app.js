@@ -621,9 +621,10 @@ function makeGavelSample(rate) {
   return samples;
 }
 
-// Real CC0 (Public Domain) Foley audio clips for Door Knock, Locked Door & Arrest
+// Real CC0 (Public Domain) Foley audio clips for Door Knock, Locked Door, Arrest & Clock Tower Bell
 // Sources (all Freesound CC0 1.0): Flem0527 (#629986, #629987), ripper351 (#151088),
-// CastIronCarousel (#216873), Mbytemama93 (#666608), endritprenku (#613498), TurtleLG (#80449).
+// CastIronCarousel (#216873), Mbytemama93 (#666608), endritprenku (#613498), TurtleLG (#80449),
+// Aeonemi (#180329).
 const SFX_CLIP_FILES = {
   knock1: 'assets/sfx/knock-1.mp3',
   knock2: 'assets/sfx/knock-2.mp3',
@@ -633,6 +634,7 @@ const SFX_CLIP_FILES = {
   arrestHold: 'assets/sfx/arrest-hold.mp3',
   arrestSlam: 'assets/sfx/arrest-slam.mp3',
   arrestFail: 'assets/sfx/arrest-fail.mp3',
+  bell: 'assets/sfx/clock-bell.mp3',
 };
 const SFX_KNOCK_KEYS = ['knock1', 'knock2', 'knock3'];
 
@@ -931,65 +933,86 @@ const SFX = (() => {
     });
   }
 
-  // Resonant noir bronze clock tower bell (exactly 3 tolls, never looping)
-  let activeBellGain = null;
+  // Heavy Big Ben-style bronze clock tower bell (3 deep stately tolls, CC0 real recording)
+  let bellNode = null, bellToken = 0;
   function stopBell() {
-    if (!activeBellGain || !ctx) return;
-    try {
-      const t = ctx.currentTime;
-      activeBellGain.gain.cancelScheduledValues(t);
-      activeBellGain.gain.setValueAtTime(Math.max(0.0001, activeBellGain.gain.value), t);
-      activeBellGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
-    } catch {}
-    activeBellGain = null;
+    bellToken++;
+    const cur = bellNode;
+    bellNode = null;
+    if (!cur) return;
+    if (cur.timer) { clearTimeout(cur.timer); cur.timer = null; }
+    if (cur.ac && cur.src && cur.g) {
+      try {
+        const t = cur.ac.currentTime;
+        cur.g.gain.cancelScheduledValues(t);
+        cur.g.gain.setValueAtTime(Math.max(0.0001, cur.g.gain.value), t);
+        cur.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.045);
+        cur.src.stop(t + 0.055);
+      } catch {
+        try { cur.src.stop(); } catch {}
+      }
+    }
+    if (cur.html) {
+      try { cur.html.pause(); cur.html.currentTime = 0; } catch {}
+    }
   }
-  function playBell(ac, delaySec = 0) {
+  function playBell(delaySec = 0) {
     stopBell();
-    const start = ac.currentTime + Math.max(0.005, delaySec);
-    const master = ac.createGain();
-    master.gain.setValueAtTime(0.84, start);
-    master.connect(ac.destination);
-    activeBellGain = master;
-    const noise = getNoise(ac);
-    const partials = [
-      [146.83, 0.24, 1.35],
-      [293.66, 0.42, 1.25],
-      [349.23, 0.22, 1.05],
-      [440.00, 0.16, 0.90],
-      [587.33, 0.28, 0.85],
-      [880.00, 0.10, 0.55],
-      [1174.66, 0.06, 0.35],
-    ];
-    const strike = (t, vol, tailScale) => {
-      const hit = ac.createBufferSource();
-      hit.buffer = noise;
-      const bp = ac.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.setValueAtTime(1450, t);
-      bp.Q.setValueAtTime(2.8, t);
-      const hg = ac.createGain();
-      hg.gain.setValueAtTime(0.0001, t);
-      hg.gain.linearRampToValueAtTime(0.26 * vol, t + 0.004);
-      hg.gain.exponentialRampToValueAtTime(0.0008, t + 0.045);
-      hit.connect(bp).connect(hg).connect(master);
-      hit.start(t); hit.stop(t + 0.055);
-
-      for (const [freq, amp, dur] of partials) {
-        const osc = ac.createOscillator();
-        const g = ac.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, t);
-        const totalDur = dur * tailScale;
-        g.gain.setValueAtTime(0.0001, t);
-        g.gain.linearRampToValueAtTime(amp * vol, t + 0.008);
-        g.gain.exponentialRampToValueAtTime(0.0006, t + totalDur);
-        osc.connect(g).connect(master);
-        osc.start(t); osc.stop(t + totalDur + 0.02);
+    if (!APP?.meta?.soundEnabled) return;
+    preloadClips();
+    const token = ++bellToken;
+    const waitSec = Math.max(0, Number(delaySec) || 0);
+    const ac = getCtx();
+    const buf = clipBufs.bell;
+    const fireHtml = () => {
+      if (token !== bellToken || !APP?.meta?.soundEnabled || typeof Audio === 'undefined') return;
+      const startNow = () => {
+        if (token !== bellToken || !APP?.meta?.soundEnabled) return;
+        try {
+          const a = new Audio('./' + SFX_CLIP_FILES.bell);
+          a.volume = 0.94;
+          a.playsInline = true;
+          bellNode = { ac: null, src: null, g: null, html: a, timer: null };
+          a.addEventListener('ended', () => { if (bellNode && bellNode.html === a) bellNode = null; }, { once: true });
+          const p = a.play();
+          if (p && typeof p.catch === 'function') p.catch(() => {});
+        } catch {}
+      };
+      if (waitSec > 0.01) {
+        const node = { ac: null, src: null, g: null, html: null, timer: null };
+        bellNode = node;
+        node.timer = setTimeout(startNow, Math.round(waitSec * 1000));
+      } else {
+        startNow();
       }
     };
-    strike(start, 0.96, 0.92);
-    strike(start + 0.68, 0.92, 0.92);
-    strike(start + 1.36, 1.0, 1.35);
+    if (ac && buf) {
+      const fireWeb = () => {
+        if (token !== bellToken || !APP?.meta?.soundEnabled) return;
+        try {
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.94, ac.currentTime);
+          src.connect(g).connect(ac.destination);
+          const node = { ac, src, g, html: null, timer: null };
+          bellNode = node;
+          src.onended = () => { if (bellNode === node) bellNode = null; };
+          src.start(ac.currentTime + Math.max(0.004, waitSec));
+        } catch {
+          fireHtml();
+        }
+      };
+      if (ac.state === 'running') { fireWeb(); return; }
+      try {
+        ac.resume().then(() => {
+          if (token !== bellToken) return;
+          if (ac.state === 'running') fireWeb(); else fireHtml();
+        }).catch(() => { if (token === bellToken) fireHtml(); });
+        return;
+      } catch {}
+    }
+    fireHtml();
   }
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
@@ -1010,7 +1033,7 @@ const SFX = (() => {
     stopArrestHold,
     cuffSlam: () => playCuffSlam(),
     ability: () => run(playAbility),
-    bell: (delaySec = 0) => run(ac => playBell(ac, delaySec)),
+    bell: (delaySec = 0) => playBell(delaySec),
   };
 })();
 
@@ -3709,10 +3732,10 @@ function renderModal() {
       <div class="codex-item">
         <div class="codex-item-head"><strong>操作音效</strong>
         <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
-          ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽敲門</button><button class="btn btn-sm" onclick="SFX.locked()">試聽鎖門</button><button class="btn btn-sm" onclick="SFX.cuff()">試聽逮捕</button>`:''}
+          ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽敲門</button><button class="btn btn-sm" onclick="SFX.locked()">試聽鎖門</button><button class="btn btn-sm" onclick="SFX.cuff()">試聽逮捕</button><button class="btn btn-sm" onclick="SFX.bell(0)">試聽鐘聲</button>`:''}
           <button class="btn btn-sm ${APP.meta.soundEnabled?'btn-good':''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound()">${APP.meta.soundEnabled?'已開啟 ✓':'已關閉'}</button>
         </div></div>
-        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'採用真實錄音 CC0 音效（3 款木門敲門、鎖門把手、手銬鎖鏈＋重鐵牢門撞擊），並搭配法槌與鐘樓音效，支援離線快取播放。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
+        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'採用真實錄音 CC0 音效（3 款木門敲門、鎖門把手、手銬鎖鏈＋重鐵牢門撞擊、沉實大笨鐘鐘樓 3 響），並搭配法槌音效，支援離線快取播放。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
       </div>
       <div class="codex-item">
         <strong>基本操作與規則</strong>
@@ -3976,7 +3999,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='20261225rea10';
+const offlineBuild='20261225rea11';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
