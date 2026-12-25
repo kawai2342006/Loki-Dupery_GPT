@@ -4535,9 +4535,12 @@ function generatePostCaseStamps(run) {
   const ci = run.caseIndex; // case just solved (1..casesTotal-1)
 
   // 1. Priority Mandatory: Expand Jurisdiction (3x3 -> 4x4)
-  // Standard: after Case 3; Challenge: after Case 1, 2, or 3 fallback
+  // Exact LeadProgressionManager.getSizeIncreaseProgress():
+  // Easy: T1-T4 after Case 3, T5-T6 after Case 2; Standard: T1-T2 after Case 3, T3-T4 after Case 2;
+  // Challenge: T1 after Case 3, T2 after Case 2.
   if (run.boardSize === 3) {
-    const mustExpand = isChal ? (ci >= 1) : (ci >= 3);
+    const expandAt = run.sizeIncreaseAt ?? getSizeIncreaseProgress(run.mode, run.tier);
+    const mustExpand = expandAt > 0 && ci >= expandAt;
     if (mustExpand) {
       return {
         mandatory: true,
