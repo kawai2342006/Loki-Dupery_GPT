@@ -476,10 +476,6 @@ function startQuickCase() {
   let chosenSet = sets.find(s => s.id === cfg.setId);
   if (!chosenSet) chosenSet = pick(sets);
   const chaosQuirks = [];
-  if (cfg.mode === 'challenge' && t >= 2) {
-    const negs = QUIRK_LIST.filter(q => q.kind === 'neg' && q.tier <= t).map(q => q.id);
-    if (negs.length) chaosQuirks.push(pick(negs));
-  }
   const run = {
     leadId: 'quick_' + Date.now(),
     mode: cfg.mode,
@@ -494,7 +490,7 @@ function startQuickCase() {
     sizeIncreaseAt: 0,
     casesTotal: 1,
     caseIndex: 1,
-    rep: 5,
+    rep: 6,
     maxRep: 6,
     quirks: chaosQuirks,
     chaosQuirks,
@@ -2374,7 +2370,7 @@ function renderLeads(){
   return `<section class="leads-screen">
     <header class="route-head">
       <button class="btn btn-ghost" onclick="goHome()">${icon('back')} 返回</button>
-      <div><h2>選擇一條線索</h2><span>T${t} · ${modeLabelZh(mode)}模式 · 起始聲望 5/6${unrest?' · 倒數 '+unrest+' 案觸發公眾動盪':''}</span></div>
+      <div><h2>選擇一條線索</h2><span>T${t} · ${modeLabelZh(mode)}模式 · 起始聲望 6/6${unrest?' · 倒數 '+unrest+' 案觸發公眾動盪':''}</span></div>
       <button class="btn" onclick="refreshLeads()">${icon('shuffle')} 換一批</button>
     </header>
     <div class="folders">
@@ -3553,7 +3549,7 @@ function renderModal() {
         <strong>基本操作與規則</strong>
         <div class="codex-item-desc" style="line-height:1.6">
           • <b>目標：</b>逮捕、擊殺或轉化場上所有「邪惡陣營」角色（包含爪牙、叛徒，以及被頭目/招募者/沉默同伙/送奶工等轉化的邪惡角色）。<br>
-          • <b>主線模式：</b>簡單模式（-0.17 難度，6–9 案，T7 起 4×4，無公眾動盪）、標準模式（6–10 案，T5 起 4×4，T7 起尾段公眾動盪）、挑戰模式（+0.15 難度，7–11 案，T3 起 4×4，T2 起附加「混亂統治」，T5 起尾段公眾動盪）。<br>
+          • <b>主線模式：</b>簡單模式（-0.17 難度，6–9 案，T7 起 4×4，無公眾動盪）、標準模式（6–10 案，T5 起 4×4，T7 起尾段公眾動盪）、挑戰模式（+0.15 難度，7–11 案，T3 起 4×4，T5 起第 1 案後即入負面局後池並於尾段觸發公眾動盪）。<br>
           • <b>調查（+2h）：</b>直接快速連敲任一未調查門牌兩下即可調查（無須先選中）。亦可先點選再按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
           • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
@@ -3811,7 +3807,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='20261225rea3';
+const offlineBuild='20261225rea4';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

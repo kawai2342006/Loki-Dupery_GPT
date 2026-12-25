@@ -574,7 +574,7 @@ const QUIRKS = {
   'Shot in the Dark':      { id: 'Shot in the Dark',      zh: '暗處開火',     tier: 1, kind: 'pos', standard: true,  desc: '每案首次逮捕「未調查」的邪惡角色時，恢復 +1 聲望。' },
   'Visible Justice':       { id: 'Visible Justice',       zh: '可見的正義',   tier: 1, kind: 'pos', standard: true,  desc: '聲望處於糟糕狀態時，逮捕叛徒可恢復 +1 聲望。' },
   'Swift Justice':         { id: 'Swift Justice',         zh: '疾速正義',     tier: 1, kind: 'pos', standard: true,  desc: '在 12 小時內（含）破案時，恢復 +1 聲望。' },
-  'Deadly Aim':            { id: 'Deadly Aim',            zh: '致命瞄準',     tier: 1, kind: 'neg', standard: true,  desc: '職業殺手現在只會擊殺善良角色。' },
+  'Deadly Aim':            { id: 'Deadly Aim',            zh: '致命瞄準',     tier: 1, kind: 'pos', standard: true,  desc: '職業殺手現在只會擊殺善良角色。' },
 
   // ===== Negative / Rule-Altering Quirks (T1–T9, IDs 10000+) =====
   'Jealousy':              { id: 'Jealousy',              zh: '嫉妒',         tier: 1, kind: 'neg', standard: true,  desc: '若風流人士在場，浪漫主義者轉化為邪惡陣營。' },
@@ -635,21 +635,19 @@ function getPublicUnrestThreshold(mode, tier) {
   }
 }
 
-// Reign of Chaos (混亂統治) rules for Challenge Mode
+// Steam OfficeLeadProgressionManager.createLead() starts all modes (Easy/Standard/Challenge) with 0 starting quirks.
 function getChaosCount(mode, tier) {
-  if (mode !== 'challenge') return 0;
-  if (tier >= 8) return 2;
-  if (tier >= 2) return 1;
   return 0;
 }
 
 const QUIRK_LIST = Object.values(QUIRKS);
 
-// Mutual-exclusion pairs between quirks (Bilibili Wiki: 混乱统治)
+// Exact mutual-exclusion pairs from CaseQuirkHelper.getQuirkVetos() + UnholyLand/BreachOfTrust.isValidForClue()
 const QUIRK_MUTEX_PAIRS = [
   ['Faulty Clock', 'Broken Clock'],
   ['Perfect Crime', 'Evil Suspects'],
   ['Radio Interference', 'Broken Radio'],
+  ['Unholy Land', 'Breach of Trust'],
 ];
 
 // Quirks tied to specific roles: cannot be generated if any required role is pardoned (neverInPlay)
@@ -1559,10 +1557,10 @@ function getUnlockedRoles(tier) {
   return ROLE_LIST.filter(r => r.tier <= tier).map(r => r.id);
 }
 function getUnlockedQuirks(tier, mode) {
+  // Exact RegionDataSO.getAvailableQuirks(tier): depends only on tier, never restricted by mode.
   return QUIRK_LIST.filter(q => {
     if (q.tier > tier) return false;
     if (OFFICE_NON_POOL_QUIRKS.has(q.id)) return false;
-    if ((mode === 'standard' || mode === 'easy') && !q.standard) return false;
     return true;
   }).map(q => q.id);
 }
@@ -1663,7 +1661,7 @@ function createRunFromLead(lead) {
     sizeIncreaseAt: lead.sizeIncreaseAt ?? (lead.startSize < 4 ? getSizeIncreaseProgress(lead.mode, lead.tier) : 0),
     casesTotal: lead.casesTotal,
     caseIndex: 1, // 1..casesTotal
-    rep: 5,
+    rep: 6,
     maxRep: 6,
     quirks: lead.chaosQuirks.slice(), // persistent quirks across cases
     chaosQuirks: lead.chaosQuirks.slice(), // marked as Reign of Chaos
@@ -4170,8 +4168,9 @@ function getHighlightsForTile(state, tile) {
 }
 
 // ============================================================
-// Between-Case Post-Choice / Stamp System (Official Office Rules)
-// Reference: Bilibili Wiki (局后选择 + 混乱统治) & Miraheze Wiki
+// Between-Case Post-Choice / Stamp System
+// Exact port of Steam Assembly-CSharp.dll (build 27293185):
+//   OfficeLeadProgressionManager + LeadProgressionManager
 // ============================================================
 const MAX_RUN_STAMPS = 10;
 
@@ -4186,26 +4185,38 @@ const DELAY_QUOTES = [
   '「事情比我們想像的還要嚴重……」',
 ];
 
-function getEligibleQuirksForRun(run, positiveOnly = false, excludeIds = [], ignoreActiveIds = []) {
+function getLeadRolePoolForStamps(run) {
+  return (Array.isArray(run.leadRoles) && run.leadRoles.length > 0)
+    ? run.leadRoles
+    : getUnlockedRoles(run.tier);
+}
+
+// filterMode: 'ALL' | 'ONLY_GOOD' | 'ONLY_BAD' (also accepts legacy boolean true -> 'ONLY_GOOD')
+function getEligibleQuirksForRun(run, filterMode = 'ALL', excludeIds = [], ignoreActiveIds = []) {
+  const mode = filterMode === true ? 'ONLY_GOOD' : (filterMode === false ? 'ALL' : filterMode);
   const active = run.quirks.filter(q => !ignoreActiveIds.includes(q));
   return getUnlockedQuirks(run.tier, run.mode).filter(qid => {
     if (active.includes(qid) || excludeIds.includes(qid)) return false;
-    if (positiveOnly && QUIRKS[qid].kind !== 'pos') return false;
+    if (mode === 'ONLY_GOOD' && QUIRKS[qid].kind !== 'pos') return false;
+    if (mode === 'ONLY_BAD' && QUIRKS[qid].kind !== 'neg') return false;
     if (isQuirkMutexBlocked(active, qid)) return false;
     if (isQuirkRoleBlocked(run.neverInPlay, qid)) return false;
     return true;
   });
 }
 
-function rollWeightedRepGain(run) {
+// Exact LeadProgressionManager.tryCreateReputationGainEvent() weighted rep gain roll
+function rollWeightedRepGainFromOdds(run, weightsArr) {
   const space = run.maxRep - run.rep;
   if (space <= 0) return 0;
-  let table;
-  if (run.caseIndex <= 3) table = [[1, 2], [2, 3], [3, 1]];
-  else if (run.caseIndex <= 7) table = [[1, 6], [2, 3], [3, 1]];
-  else table = [[1, 8], [2, 6], [3, 1]];
-  const valid = table.filter(([gain]) => gain <= space);
-  return valid.length ? pickWeighted(valid) : 0;
+  const odds = (Array.isArray(weightsArr) && weightsArr.length > 0) ? weightsArr : [6, 3, 1];
+  const maxGain = Math.min(odds.length, space);
+  const pairs = [];
+  for (let i = 0; i < maxGain; i++) {
+    const w = odds[i] > 0 ? odds[i] : 1;
+    pairs.push([i + 1, w]);
+  }
+  return pairs.length ? pickWeighted(pairs) : 0;
 }
 
 function getAllRoleStampCount(run) {
@@ -4232,18 +4243,20 @@ function conflictsWithBarkeepDrunkard(run, roleId, stampType) {
   return run.primeSuspects.includes(other) || run.alwaysInPlay.includes(other) || run.alwaysSuspected.includes(other);
 }
 
-function makeRoleStampCard(run, allowedClasses, hidden, usedRolesInBatch, forcedSubType = null) {
+function makeRoleStampCard(run, allowedClasses, hidden, usedRolesInBatch, allowedSubTypes = null) {
   if (getTotalClueCount(run) >= MAX_RUN_STAMPS) return null;
   const stamped = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected, ...usedRolesInBatch]);
-  const pool = getUnlockedRoles(run.tier).filter(id =>
-    allowedClasses.includes(ROLES[id].cls) && !stamped.has(id)
+  const basePool = getLeadRolePoolForStamps(run);
+  const pool = basePool.filter(id =>
+    ROLES[id] && allowedClasses.includes(ROLES[id].cls) && !stamped.has(id)
   );
   if (pool.length === 0) return null;
 
-  // Pick a subtype; if always_suspected, exclude primeSuspects (already always suspected)
-  const subTypes = forcedSubType
-    ? [forcedSubType]
-    : shuffle(['always_suspected', 'never_in_play', 'always_in_play']);
+  const subTypes = Array.isArray(allowedSubTypes) && allowedSubTypes.length > 0
+    ? shuffle(allowedSubTypes.slice())
+    : (typeof allowedSubTypes === 'string' && allowedSubTypes)
+      ? [allowedSubTypes]
+      : shuffle(['always_suspected', 'always_in_play', 'never_in_play']);
 
   let chosenRole = null;
   let subType = null;
@@ -4326,13 +4339,32 @@ function makeRoleStampCard(run, allowedClasses, hidden, usedRolesInBatch, forced
   };
 }
 
-function makeAbilityRoleHiddenCard(run, usedRolesInBatch) {
+function makeAbilityRoleHiddenCard(run, usedRolesInBatch, hidden = true) {
   if (getTotalClueCount(run) >= MAX_RUN_STAMPS) return null;
-  const stamped = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...usedRolesInBatch]);
-  const pool = getUnlockedRoles(run.tier).filter(id => ROLES[id].ability && !stamped.has(id));
+  const stamped = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected, ...usedRolesInBatch]);
+  const pool = getLeadRolePoolForStamps(run).filter(id =>
+    ROLES[id] && ROLES[id].ability && !stamped.has(id) && !conflictsWithBarkeepDrunkard(run, id, 'always_in_play')
+  );
   if (pool.length === 0) return null;
   const chosenRole = pick(pool);
   usedRolesInBatch.push(chosenRole);
+  if (!hidden) {
+    const r = ROLES[chosenRole];
+    return {
+      type: 'always_in_play',
+      roleId: chosenRole,
+      roleCls: r.cls,
+      roleZh: r.zh,
+      effectSuffix: '始終在場。',
+      hidden: false,
+      glyph: r.glyph,
+      title: `監視${r.zh}。`,
+      desc: `${r.zh}始終在場。`,
+      quote: '「偵探，我不確定這合不合法，但有的人我們最好還是盯一下。」',
+      badge: '👁️ 技能身份',
+      kind: 'pos',
+    };
+  }
   return {
     type: 'always_in_play',
     roleId: chosenRole,
@@ -4348,14 +4380,16 @@ function makeAbilityRoleHiddenCard(run, usedRolesInBatch) {
   };
 }
 
-function makeQuirkAddCard(run, positiveOnly, hidden, usedQuirksInBatch) {
+function makeQuirkAddCard(run, filterMode, hidden, usedQuirksInBatch) {
   if (getTotalClueCount(run) >= MAX_RUN_STAMPS) return null;
-  const pool = getEligibleQuirksForRun(run, positiveOnly, usedQuirksInBatch);
+  const pool = getEligibleQuirksForRun(run, filterMode, usedQuirksInBatch);
   if (pool.length === 0) return null;
   const qid = pick(pool);
   usedQuirksInBatch.push(qid);
   const q = QUIRKS[qid];
   if (hidden) {
+    const isGoodOnly = (filterMode === 'ONLY_GOOD' || filterMode === true);
+    const isBadOnly = (filterMode === 'ONLY_BAD');
     return {
       type: 'quirk',
       quirkId: qid,
@@ -4363,10 +4397,12 @@ function makeQuirkAddCard(run, positiveOnly, hidden, usedQuirksInBatch) {
       iconStyle: 'mystery-box',
       glyph: '??',
       title: '調查異常',
-      desc: '隨機獲得一個混亂統治印章。',
+      desc: isGoodOnly ? '隨機獲得一個正面異常印章。'
+        : isBadOnly ? '隨機獲得一個負面混亂統治印章。'
+        : '隨機獲得一個混亂統治印章。',
       quote: pick(QUIRK_QUOTES),
-      badge: '🕶️ 機密異常',
-      kind: 'neutral',
+      badge: isGoodOnly ? '🕶️ 機密正面異常' : '🕶️ 機密異常',
+      kind: isGoodOnly ? 'pos' : 'neutral',
     };
   }
   return {
@@ -4384,11 +4420,12 @@ function makeQuirkAddCard(run, positiveOnly, hidden, usedQuirksInBatch) {
   };
 }
 
-function makeRepCard(run, fixedGain = null) {
+function makeRepCard(run, fixedGain = null, weightsArr = null) {
   if (run.rep >= run.maxRep) return null;
-  let gain = fixedGain !== null ? fixedGain : rollWeightedRepGain(run);
+  let gain = fixedGain !== null ? fixedGain : rollWeightedRepGainFromOdds(run, weightsArr);
   if (gain <= 0) return null;
-  gain = Math.min(gain, run.maxRep - run.rep);
+  // Exact ReputationGainEvent.isValidForCurrentLead(): rep <= maxRep - rep_gain
+  if (run.rep > run.maxRep - gain) return null;
   return {
     type: 'rep',
     amount: gain,
@@ -4433,7 +4470,7 @@ function makeClericalErrorCard(run, usedFlipRoles) {
 function makeReconsiderQuirkCard(run, usedQuirksInBatch) {
   if (run.quirks.length === 0) return null;
   const oldQid = pick(run.quirks);
-  const newPool = getEligibleQuirksForRun(run, false, [...usedQuirksInBatch, oldQid], [oldQid]);
+  const newPool = getEligibleQuirksForRun(run, 'ALL', [...usedQuirksInBatch, oldQid], [oldQid]);
   if (newPool.length === 0) return null;
   const newQid = pick(newPool);
   usedQuirksInBatch.push(newQid);
@@ -4460,8 +4497,8 @@ function makeReconsider3SuspectsCard(run) {
   ];
   if (existing.length < 3) return null;
   const stampedSet = new Set(existing.map(x => x.id));
-  const freshNonTraitors = getUnlockedRoles(run.tier).filter(id =>
-    ROLES[id].cls !== 'Traitor' && !stampedSet.has(id)
+  const freshNonTraitors = getLeadRolePoolForStamps(run).filter(id =>
+    ROLES[id] && ROLES[id].cls !== 'Traitor' && !stampedSet.has(id)
   );
   if (freshNonTraitors.length < 3) return null;
   return {
@@ -4483,10 +4520,13 @@ function formatRemovableStampLabel(rm) {
   return `懷疑${getRoleZh(rm.id)}。`;
 }
 
-function makeRuleOutCard(run) {
-  const all = getAllRemovableStamps(run);
+function makeRuleOutCard(run, usedRemovedKeys = null) {
+  const all = getAllRemovableStamps(run).filter(rm =>
+    !usedRemovedKeys || !usedRemovedKeys.has(`${rm.kind}:${rm.id}`)
+  );
   if (all.length === 0) return null;
   const target = pick(all);
+  if (usedRemovedKeys) usedRemovedKeys.add(`${target.kind}:${target.id}`);
   const label = formatRemovableStampLabel(target);
   return {
     type: 'rule_out',
@@ -4501,8 +4541,9 @@ function makeRuleOutCard(run) {
   };
 }
 
+// Exact PlusOneCaseEvent.isValidForCurrentLead(): !(max_case > 10), available across all modes!
 function makeDelayCard(run) {
-  if (run.mode !== 'challenge' || run.casesTotal >= 11) return null;
+  if (run.casesTotal > 10) return null;
   return {
     type: 'delay',
     iconStyle: 'delay-stamp',
@@ -4515,31 +4556,276 @@ function makeDelayCard(run) {
   };
 }
 
+// Exact FillOutWithRandomRolesEvent.isValidForCurrentLead(): clues.Count < 10 & enough non-Traitor roles
 function makeBreakthroughCard(run) {
-  if (getTotalClueCount(run) >= MAX_RUN_STAMPS) return null;
+  const needed = MAX_RUN_STAMPS - getTotalClueCount(run);
+  if (needed <= 0) return null;
+  const stampedSet = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected]);
+  const avail = getLeadRolePoolForStamps(run).filter(id =>
+    ROLES[id] && ROLES[id].cls !== 'Traitor' && !stampedSet.has(id)
+  );
+  if (avail.length < needed) return null;
   return {
     type: 'breakthrough',
     iconStyle: 'qmark',
     glyph: '??',
     title: '瞬間突破',
-    desc: `添加身份印章，直到總共有 ${MAX_RUN_STAMPS} 個印章。`,
+    desc: `添加隨機身份印章，直到總共有 ${MAX_RUN_STAMPS} 個印章。`,
     quote: '「原來是這樣！我明白了！」',
     badge: '💡 瞬間突破',
-    kind: 'mandatory',
+    kind: 'neutral',
   };
+}
+
+// ============================================================
+// Exact LeadProgressionManager & OfficeLeadProgressionManager Pools
+// ============================================================
+function getRepGainOddsDiffFromDifficulty(mode) {
+  if (mode === 'easy') return 150;
+  if (mode === 'challenge') return -100;
+  return 0;
+}
+
+function buildPositiveRoleOrQuirkPool(tier) {
+  return [
+    { kind: 'ROLE',  show: true,  classes: ['Innocent'], subTypes: ['always_in_play', 'always_suspected'], w: 1400 - 10 * tier },
+    { kind: 'QUIRK', show: true,  filter: 'ONLY_GOOD', w: 1300 + 15 * tier },
+    { kind: 'ROLE',  show: true,  classes: ['Meddler'],  subTypes: ['never_in_play'], w: 500 - 10 * tier },
+  ];
+}
+
+function buildPositiveRoleOrQuirkComplexPool(tier) {
+  return [
+    { kind: 'QUIRK', show: true,  filter: 'ONLY_GOOD', w: 1300 + 15 * tier },
+    { kind: 'ROLE',  show: true,  classes: ['Innocent'], subTypes: ['always_suspected'], w: 1200 - 10 * tier },
+    { kind: 'ROLE',  show: true,  classes: ['Meddler', 'Underling'], subTypes: ['never_in_play'], w: 800 - 10 * tier },
+    { kind: 'QUIRK', show: false, filter: 'ONLY_GOOD', w: 600 + 15 * tier },
+    { kind: 'ROLE',  show: true,  classes: ['Innocent'], subTypes: ['always_in_play'], w: 500 - 10 * tier },
+  ];
+}
+
+function buildOfficePositiveChoice1(tier, mode) {
+  const isChal = mode === 'challenge';
+  const repWeights = (tier > 5 || isChal) ? [7, 4] : [6, 3, 1];
+  return [
+    ...buildPositiveRoleOrQuirkPool(tier),
+    { kind: 'REP', repWeights, w: 1100 - 5 * tier + getRepGainOddsDiffFromDifficulty(mode) },
+  ];
+}
+
+function buildOfficePositiveChoice2(tier, mode) {
+  const isChal = mode === 'challenge';
+  const repWeights = (tier > 5 || isChal) ? [7, 4] : [6, 3, 1];
+  return [
+    ...buildPositiveRoleOrQuirkComplexPool(tier),
+    { kind: 'REP', repWeights, w: 1200 - 5 * tier + getRepGainOddsDiffFromDifficulty(mode) },
+  ];
+}
+
+function pickOfficeRandomPositivePool(tier, mode, complexOddsPct) {
+  return (randInt(0, 99) < complexOddsPct)
+    ? buildOfficePositiveChoice2(tier, mode)
+    : buildOfficePositiveChoice1(tier, mode);
+}
+
+function buildManipulationPool(tier) {
+  return [
+    { kind: 'INVERT_ROLE',     w: 1200 },
+    { kind: 'REPLACE_QUIRK',   w: 900 },
+    { kind: 'REPLACE_3_ROLES', w: 800 },
+    { kind: 'PLUS_ONE_CASE',   w: 300 + 15 * tier },
+    { kind: 'REMOVE_CLUE',     w: 100 },
+  ];
+}
+
+function buildNeutralRoleAndManipPool() {
+  return [
+    { kind: 'ROLE',            show: true, classes: ['Underling'], subTypes: null, w: 1200 },
+    { kind: 'ROLE',            show: true, classes: ['Meddler'],   subTypes: null, w: 1100 },
+    { kind: 'ROLE',            show: true, classes: ['Innocent'],  subTypes: ['never_in_play'], w: 600 },
+    { kind: 'REPLACE_3_ROLES', w: 600 },
+    { kind: 'INVERT_ROLE',     w: 300 },
+    { kind: 'PLUS_ONE_CASE',   w: 300 },
+    { kind: 'FILL_OUT_ROLES',  w: 100 },
+    { kind: 'REMOVE_CLUE',     w: 50 },
+  ];
+}
+
+function pickOfficeRandomMidPool(tier, neutralOddsPct) {
+  return (randInt(0, 99) < neutralOddsPct)
+    ? buildNeutralRoleAndManipPool()
+    : buildManipulationPool(tier);
+}
+
+function buildNeutralChaoticPool() {
+  return [
+    { kind: 'INVERT_ROLE',     w: 1000 },
+    { kind: 'REPLACE_3_ROLES', w: 900 },
+    { kind: 'ROLE',            show: true, classes: ['Underling'], subTypes: null, w: 900 },
+    { kind: 'ROLE',            show: true, classes: ['Meddler'],   subTypes: null, w: 800 },
+    { kind: 'ROLE',            show: true, classes: ['Innocent'],  subTypes: null, w: 700 },
+    { kind: 'QUIRK',           show: true, filter: 'ALL', w: 600 },
+    { kind: 'PLUS_ONE_CASE',   w: 500 },
+    { kind: 'FILL_OUT_ROLES',  w: 300 },
+    { kind: 'REMOVE_CLUE',     w: 100 },
+  ];
+}
+
+function buildNegativeQuirkPool(tier) {
+  return [
+    { kind: 'QUIRK', show: true,  filter: 'ONLY_BAD', w: 1300 - 15 * tier },
+    { kind: 'QUIRK', show: false, filter: 'ALL',      w: 300 + 15 * tier },
+  ];
+}
+
+function buildNegativeRoleOrQuirkPool(tier) {
+  return [
+    { kind: 'ROLE',  show: true, classes: ['Underling'], subTypes: ['always_in_play', 'always_suspected'], w: 1400 - 15 * tier },
+    { kind: 'QUIRK', show: true, filter: 'ONLY_BAD', w: 1300 + 25 * tier },
+    { kind: 'ROLE',  show: true, classes: ['Meddler'],   subTypes: ['always_suspected'], w: 500 - 10 * tier },
+  ];
+}
+
+function pickOfficeRandomNegativePool(tier, quirkOnlyOddsPct) {
+  return (randInt(0, 99) < quirkOnlyOddsPct)
+    ? buildNegativeQuirkPool(tier)
+    : buildNegativeRoleOrQuirkPool(tier);
+}
+
+// Exact LeadProgressionManager.negativeRoleOrQuirkChoiceComplexWithExtraCase():
+// calls positiveRoleOrQuirkChoiceComplex() + PLUS_ONE_CASE (weight 900)
+function buildCase5ComplexWithExtraCasePool(tier) {
+  return [
+    ...buildPositiveRoleOrQuirkComplexPool(tier),
+    { kind: 'PLUS_ONE_CASE', w: 900 },
+  ];
+}
+
+function buildTraitorChoicePool(tier) {
+  return [
+    { kind: 'ROLE',            show: true, classes: ['Traitor'], subTypes: ['always_in_play'],   w: 2000 - 25 * tier },
+    { kind: 'ROLE',            show: true, classes: ['Traitor'], subTypes: ['always_suspected'], w: 1800 },
+    { kind: 'ROLE',            show: true, classes: ['Traitor'], subTypes: ['never_in_play'],    w: 1300 + 25 * tier },
+    { kind: 'INVERT_ROLE',     w: 300 },
+    { kind: 'REPLACE_QUIRK',   w: 200 },
+    { kind: 'REPLACE_3_ROLES', w: 200 },
+    { kind: 'REMOVE_CLUE',     w: 50 },
+  ];
+}
+
+function pickOfficeRandomChoicePool(tier, mode, negOddsPct, midOddsPct) {
+  const r = randInt(0, 99);
+  if (r < midOddsPct) return pickOfficeRandomMidPool(tier, 50);
+  if (r < negOddsPct + midOddsPct) return pickOfficeRandomNegativePool(tier, 50);
+  return pickOfficeRandomPositivePool(tier, mode, 50);
+}
+
+function buildOfficeBackupPool(tier) {
+  return [
+    { kind: 'ROLE',            show: true,  classes: ['Innocent', 'Meddler', 'Underling'], subTypes: null, w: 1200 - 8 * tier },
+    { kind: 'QUIRK',           show: true,  filter: 'ALL', w: 800 + 10 * tier },
+    { kind: 'QUIRK',           show: false, filter: 'ALL', w: 200 + 10 * tier },
+    { kind: 'REP',             repWeights: tier <= 5 ? [6, 4] : [7, 3], w: 750 - 6 * tier },
+    { kind: 'REPLACE_QUIRK',   w: 700 },
+    { kind: 'INVERT_ROLE',     w: 600 },
+    { kind: 'REPLACE_3_ROLES', w: 500 },
+    { kind: 'REMOVE_CLUE',     w: 400 },
+  ];
+}
+
+// Exact LeadProgressionManager.getEventChoicesFromWeightedList() + tryCreateLeadEvent()
+function drawChoicesFromWeightedList(run, rawEntries, wanted = 3) {
+  const activePool = rawEntries
+    .filter(e => e.w > 0)
+    .map(e => ({ ...e, exhausted: false }));
+
+  const stamps = [];
+  const usedRoles = [];
+  const usedQuirks = [];
+  const usedFlips = [];
+  const usedRemoved = new Set();
+  let hasRep = false;
+  let hasHiddenRole = false;
+  let hasHiddenQuirk = false;
+  let safety = 0;
+
+  while (stamps.length < wanted && safety < 40) {
+    safety++;
+    const avail = activePool.filter(e => !e.exhausted && e.w > 0);
+    if (avail.length === 0) break;
+    const entry = pickWeighted(avail.map(e => [e, e.w]));
+
+    let card = null;
+    let mod = 'REMOVE'; // WeightsModification: REMOVE(0), NONE(1), MINUS_500(2)
+
+    if (entry.kind === 'ROLE') {
+      // Exact tryCreateRoleClue(): at most 1 hidden role card per batch (auto-flips to visible)
+      const showExact = entry.show || hasHiddenRole;
+      card = makeRoleStampCard(run, entry.classes, !showExact, usedRoles, entry.subTypes);
+      if (card) {
+        if (!showExact) hasHiddenRole = true;
+        mod = 'MINUS_500';
+      }
+    } else if (entry.kind === 'QUIRK') {
+      // Exact tryCreateQuirkClue(): at most 1 hidden quirk card per batch (auto-flips to visible)
+      const showReal = entry.show || hasHiddenQuirk;
+      card = makeQuirkAddCard(run, entry.filter, !showReal, usedQuirks);
+      if (card) {
+        if (!showReal) hasHiddenQuirk = true;
+        mod = 'MINUS_500';
+      }
+    } else if (entry.kind === 'REP') {
+      if (!hasRep) {
+        card = makeRepCard(run, null, entry.repWeights);
+        if (card) hasRep = true;
+      }
+      mod = 'REMOVE';
+    } else if (entry.kind === 'ABILITY_ROLE') {
+      card = makeAbilityRoleHiddenCard(run, usedRoles, !entry.show);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'INVERT_ROLE') {
+      card = makeClericalErrorCard(run, usedFlips);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'REPLACE_QUIRK') {
+      card = makeReconsiderQuirkCard(run, usedQuirks);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'REPLACE_3_ROLES') {
+      card = makeReconsider3SuspectsCard(run);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'REMOVE_CLUE') {
+      card = makeRuleOutCard(run, usedRemoved);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'PLUS_ONE_CASE') {
+      card = makeDelayCard(run);
+      mod = 'REMOVE';
+    } else if (entry.kind === 'FILL_OUT_ROLES') {
+      card = makeBreakthroughCard(run);
+      mod = 'REMOVE';
+    }
+
+    if (card) stamps.push(card);
+    if (mod === 'MINUS_500') {
+      entry.w = Math.max(1, entry.w - 500);
+    } else if (mod === 'REMOVE') {
+      entry.exhausted = true;
+    }
+  }
+
+  return stamps;
 }
 
 function generatePostCaseStamps(run) {
   const remainingAfterThis = run.casesTotal - run.caseIndex;
   const isChal = run.mode === 'challenge';
-  const ci = run.caseIndex; // case just solved (1..casesTotal-1)
+  const ci = run.caseIndex; // 1..casesTotal-1 (completed case count, matches Lead.current_case)
+  const tier = run.tier;
 
   // 1. Priority Mandatory: Expand Jurisdiction (3x3 -> 4x4)
   // Exact LeadProgressionManager.getSizeIncreaseProgress():
   // Easy: T1-T4 after Case 3, T5-T6 after Case 2; Standard: T1-T2 after Case 3, T3-T4 after Case 2;
   // Challenge: T1 after Case 3, T2 after Case 2.
   if (run.boardSize === 3) {
-    const expandAt = run.sizeIncreaseAt ?? getSizeIncreaseProgress(run.mode, run.tier);
+    const expandAt = run.sizeIncreaseAt ?? getSizeIncreaseProgress(run.mode, tier);
     const mustExpand = expandAt > 0 && ci >= expandAt;
     if (mustExpand) {
       return {
@@ -4561,7 +4847,9 @@ function generatePostCaseStamps(run) {
   }
 
   // 2. Priority Mandatory: Public Unrest (民眾騷亂)
-  const unrestThresh = getPublicUnrestThreshold(run.mode, run.tier);
+  // Exact OfficeLeadProgressionManager.getPublicUnrestProgress():
+  // Easy: never | Standard: T7-T8=3, T9=4 | Challenge: T5-T6=3, T7=4, T8=5, T9=6
+  const unrestThresh = getPublicUnrestThreshold(run.mode, tier);
   if (!run.publicUnrest && unrestThresh > 0 && remainingAfterThis <= unrestThresh) {
     return {
       mandatory: true,
@@ -4579,122 +4867,102 @@ function generatePostCaseStamps(run) {
     };
   }
 
-  // 2.5 Special Single-Card Event: Breakthrough (瞬間突破 — fills stamps up to 10)
-  if (!run.breakthroughTriggered && ci >= 5 && remainingAfterThis > 1 && getTotalClueCount(run) <= 6 && Math.random() < 0.14) {
-    const bt = makeBreakthroughCard(run);
-    if (bt) {
-      return { mandatory: true, stageLabel: '突發線索突破', stamps: [bt] };
-    }
+  // 3. Priority: Right before the Final Case (ci === casesTotal - 1) -> getTraitorChoice()
+  if (remainingAfterThis === 1) {
+    let stamps = drawChoicesFromWeightedList(run, buildTraitorChoicePool(tier), 3);
+    if (stamps.length === 0) stamps = drawChoicesFromWeightedList(run, buildOfficeBackupPool(tier), 3);
+    return { mandatory: stamps.length === 1, stageLabel: '最後一案前 · 叛徒壓軸池', stamps };
   }
 
-  const usedRoles = [];
-  const usedQuirks = [];
-  const usedFlips = [];
-  const stamps = [];
+  // 4. Priority: 2nd-to-last choice when ci > 5 (ci === casesTotal - 2) -> getRandomPositiveChoice(tier * 10)
+  if (ci > 5 && remainingAfterThis === 2) {
+    let stamps = drawChoicesFromWeightedList(run, pickOfficeRandomPositivePool(tier, run.mode, tier * 10), 3);
+    if (stamps.length === 0) stamps = drawChoicesFromWeightedList(run, buildOfficeBackupPool(tier), 3);
+    return { mandatory: stamps.length === 1, stageLabel: `第 ${ci} 案後 · 終局前補給池`, stamps };
+  }
 
-  // 3. Case 4 Fixed Priority Pool (take first 3 valid in exact official order!)
-  if (ci === 4 && remainingAfterThis > 1) {
+  // 5. Case 4 Fixed 6-Item Priority List (take first 3 valid in exact DLL order!)
+  if (ci === 4) {
+    const usedRoles = [];
+    const usedQuirks = [];
+    const usedRemoved = new Set();
+    const repCap = tier <= 4 ? 3 : 2;
+    const repGain = Math.min(Math.max(run.maxRep - run.rep, 1), repCap);
     const fixedOrder = [
-      () => isChal
-        ? (run.rep <= 4 ? makeRepCard(run, 2) : null)
-        : (run.rep < run.maxRep ? makeRepCard(run, Math.max(run.maxRep - run.rep, 1)) : null),
-      () => makeRoleStampCard(run, ['Innocent'], false, usedRoles),
-      () => makeQuirkAddCard(run, true, false, usedQuirks),
-      () => makeAbilityRoleHiddenCard(run, usedRoles),
-      () => makeRuleOutCard(run),
+      () => makeRepCard(run, repGain),
+      () => makeRoleStampCard(run, ['Innocent'], false, usedRoles, ['always_in_play']),
+      () => makeQuirkAddCard(run, 'ONLY_GOOD', false, usedQuirks),
+      () => makeRoleStampCard(run, ['Underling'], false, usedRoles, ['never_in_play']),
+      () => makeAbilityRoleHiddenCard(run, usedRoles, true),
+      () => makeRuleOutCard(run, usedRemoved),
     ];
+    let stamps = [];
     for (const builder of fixedOrder) {
       if (stamps.length >= 3) break;
       const card = builder();
       if (card) stamps.push(card);
     }
-    return { mandatory: false, stageLabel: `第 ${ci} 案後 · 固定補給池`, stamps };
+    if (stamps.length === 0) stamps = drawChoicesFromWeightedList(run, buildOfficeBackupPool(tier), 3);
+    return { mandatory: stamps.length === 1, stageLabel: '第 4 案後 · 固定補給池', stamps };
   }
 
-  // 4. Stage-based Weighted Pools (Official Bilibili Wiki Office Tables)
-  const REPEATABLE_KINDS = new Set(['role_stamp', 'quirk_add', 'ability_role_in_play']);
+  // 6. Exact OfficeLeadProgressionManager.tryGetWantedChoices() switch(current_case)
   let stageLabel = '';
-  let poolSpec = [];
-
-  if (remainingAfterThis === 1) {
-    // Final Case Prep Pool (壓軸池 — right before the Final Case!)
-    stageLabel = '最後一案前 · 壓軸抉擇池';
-    poolSpec = [
-      { key: 'role_stamp',            w: 2500, build: () => makeRoleStampCard(run, ['Traitor'], false, usedRoles) },
-      { key: 'clerical_error',        w: 700,  build: () => makeClericalErrorCard(run, usedFlips) },
-      { key: 'reconsider_quirk',      w: 600,  build: () => makeReconsiderQuirkCard(run, usedQuirks) },
-      { key: 'reconsider_3_suspects', w: 600,  build: () => makeReconsider3SuspectsCard(run) },
-      { key: 'rule_out',              w: 500,  build: () => makeRuleOutCard(run) },
-    ];
-  } else if (ci <= 2) {
-    stageLabel = `第 ${ci} 案後 · 初期調查池`;
-    poolSpec = [
-      { key: 'quirk_add',        w: isChal ? 2000 : 1000, build: () => makeQuirkAddCard(run, true, false, usedQuirks) },
-      { key: 'role_stamp',       w: 1000,                 build: () => makeRoleStampCard(run, ['Innocent', 'Meddler'], false, usedRoles) },
-      { key: 'rep',              w: isChal ? 500  : 1200, build: () => makeRepCard(run) },
-      { key: 'reconsider_quirk', w: isChal ? 500  : 200,  build: () => makeReconsiderQuirkCard(run, usedQuirks) },
-      { key: 'clerical_error',   w: isChal ? 500  : 100,  build: () => makeClericalErrorCard(run, usedFlips) },
-    ];
-  } else if (ci === 3) {
-    stageLabel = '第 3 案後 · 異常轉折池';
-    poolSpec = [
-      { key: 'quirk_add',        w: 2000, build: () => makeQuirkAddCard(run, false, Math.random() >= 0.8, usedQuirks) },
-      { key: 'rep',              w: 400,  build: () => makeRepCard(run) },
-      { key: 'reconsider_quirk', w: 100,  build: () => makeReconsiderQuirkCard(run, usedQuirks) },
-    ];
-  } else if (ci <= 7) {
-    stageLabel = `第 ${ci} 案後 · 中後期進階池`;
-    const quirkShowProb = ci === 5 ? 0.8 : 0.5;
-    poolSpec = [
-      { key: 'role_stamp',            w: 1500,                 build: () => makeRoleStampCard(run, ['Innocent', 'Meddler', 'Underling'], Math.random() >= 0.5, usedRoles) },
-      { key: 'rep',                   w: isChal ? 400 : 1000,  build: () => makeRepCard(run) },
-      { key: 'quirk_add',             w: isChal ? 900 : 600,   build: () => makeQuirkAddCard(run, false, Math.random() >= quirkShowProb, usedQuirks) },
-      { key: 'clerical_error',        w: 800,                  build: () => makeClericalErrorCard(run, usedFlips) },
-      { key: 'reconsider_quirk',      w: isChal ? 700 : 400,   build: () => makeReconsiderQuirkCard(run, usedQuirks) },
-      { key: 'reconsider_3_suspects', w: isChal ? 600 : 300,   build: () => makeReconsider3SuspectsCard(run) },
-      ...(isChal ? [{ key: 'delay',   w: 600,                  build: () => makeDelayCard(run) }] : []),
-      { key: 'rule_out',              w: 400,                  build: () => makeRuleOutCard(run) },
-    ];
-  } else {
-    // Case 8+ (10–11 case Challenge runs before final case)
-    stageLabel = `第 ${ci} 案後 · 終局前夕池`;
-    poolSpec = [
-      { key: 'role_stamp',            w: 1200, build: () => makeRoleStampCard(run, ['Innocent', 'Meddler', 'Underling'], Math.random() >= 0.5, usedRoles) },
-      { key: 'quirk_add',             w: 1000, build: () => makeQuirkAddCard(run, false, Math.random() >= 0.5, usedQuirks) },
-      { key: 'rep',                   w: 300,  build: () => makeRepCard(run) },
-      { key: 'reconsider_quirk',      w: 700,  build: () => makeReconsiderQuirkCard(run, usedQuirks) },
-      { key: 'clerical_error',        w: 600,  build: () => makeClericalErrorCard(run, usedFlips) },
-      { key: 'reconsider_3_suspects', w: 500,  build: () => makeReconsider3SuspectsCard(run) },
-      { key: 'rule_out',              w: 400,  build: () => makeRuleOutCard(run) },
-    ];
-  }
-
-  // Draw up to 3 choices with official -500 weight decay for repeatable categories
-  const activePool = poolSpec.map(e => ({ ...e, exhausted: false }));
-  let safety = 0;
-  while (stamps.length < 3 && safety < 30) {
-    safety++;
-    const avail = activePool.filter(e => !e.exhausted && e.w > 0);
-    if (avail.length === 0) break;
-    const picked = pickWeighted(avail.map(e => [e, e.w]));
-    const card = picked.build();
-    if (!card) {
-      picked.exhausted = true;
-      continue;
-    }
-    stamps.push(card);
-    if (REPEATABLE_KINDS.has(picked.key)) {
-      picked.w = Math.max(1, picked.w - 500);
+  let pool = [];
+  if (ci === 1) {
+    if (isChal && tier > 4) {
+      stageLabel = '第 1 案後 · 高階挑戰負面池';
+      pool = pickOfficeRandomNegativePool(tier, tier * 5);
     } else {
-      picked.exhausted = true;
+      stageLabel = '第 1 案後 · 初期正面池';
+      pool = pickOfficeRandomPositivePool(tier, run.mode, tier * 5);
+    }
+  } else if (ci === 2) {
+    stageLabel = '第 2 案後 · 進階正面池';
+    pool = pickOfficeRandomPositivePool(tier, run.mode, 45 + tier * 6);
+  } else if (ci === 3) {
+    stageLabel = '第 3 案後 · 負面轉折池';
+    pool = pickOfficeRandomNegativePool(tier, 50);
+  } else if (ci === 5) {
+    stageLabel = '第 5 案後 · 複合補給與延期池';
+    pool = buildCase5ComplexWithExtraCasePool(tier);
+  } else if (ci === 6) {
+    if (tier < 3 && !isChal) {
+      stageLabel = '第 6 案後 · 低階正面池';
+      pool = pickOfficeRandomPositivePool(tier, run.mode, 20 + tier * 7);
+    } else {
+      stageLabel = '第 6 案後 · 中立與操作池';
+      pool = pickOfficeRandomMidPool(tier, 50);
+    }
+  } else if (ci === 7) {
+    if (tier >= 3 || isChal) {
+      stageLabel = '第 7 案後 · 負面異常池';
+      pool = buildNegativeQuirkPool(tier);
+    } else {
+      stageLabel = '第 7 案後 · 中立與操作池';
+      pool = pickOfficeRandomMidPool(tier, 30);
+    }
+  } else if (ci === 8) {
+    stageLabel = '第 8 案後 · 混亂中立池';
+    pool = buildNeutralChaoticPool();
+  } else {
+    // ci >= 9
+    if (ci % 3 === 0) {
+      stageLabel = `第 ${ci} 案後 · 負面池`;
+      pool = pickOfficeRandomNegativePool(tier, 50);
+    } else if (ci % 3 === 1) {
+      stageLabel = `第 ${ci} 案後 · 混亂中立池`;
+      pool = buildNeutralChaoticPool();
+    } else {
+      stageLabel = `第 ${ci} 案後 · 混合隨機池`;
+      pool = pickOfficeRandomChoicePool(tier, run.mode, 50, 35);
     }
   }
 
-  // Authentic 1/2/3-choice behavior: DO NOT force-pad to 3 when stamp cap (10) or pool limits leave only 1 or 2 valid options!
-  // Only guard against 0 cards (impossible softlock).
+  let stamps = drawChoicesFromWeightedList(run, pool, 3);
+  // Exact LeadProgressionManager.getEventChoices() backup fallback when primary returns 0 events
   if (stamps.length === 0) {
-    const emergency = makeRuleOutCard(run) || makeClericalErrorCard(run, usedFlips) || makeReconsiderQuirkCard(run, usedQuirks) || makeRepCard(run, 1);
-    if (emergency) stamps.push(emergency);
+    stamps = drawChoicesFromWeightedList(run, buildOfficeBackupPool(tier), 3);
   }
 
   return { mandatory: stamps.length === 1, stageLabel, stamps };
@@ -4772,7 +5040,7 @@ function applyPostCaseStamp(run, stamp) {
       else run.alwaysSuspected = run.alwaysSuspected.filter(x => x !== rm.id);
     }
     const existingIds = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected, ...removed.map(x => x.id)]);
-    const freshPool = shuffle(getUnlockedRoles(run.tier).filter(id => ROLES[id].cls !== 'Traitor' && !existingIds.has(id)));
+    const freshPool = shuffle(getLeadRolePoolForStamps(run).filter(id => ROLES[id] && ROLES[id].cls !== 'Traitor' && !existingIds.has(id)));
     const addedDesc = [];
     for (let i = 0; i < Math.min(3, freshPool.length); i++) {
       const nid = freshPool[i];
@@ -4810,8 +5078,8 @@ function applyPostCaseStamp(run, stamp) {
   } else if (stamp.type === 'breakthrough') {
     run.breakthroughTriggered = true;
     const stampedSet = new Set([...run.alwaysInPlay, ...run.neverInPlay, ...run.alwaysSuspected]);
-    const pool = shuffle(getUnlockedRoles(run.tier).filter(id =>
-      ['Innocent', 'Meddler', 'Underling'].includes(ROLES[id].cls) && !stampedSet.has(id)
+    const pool = shuffle(getLeadRolePoolForStamps(run).filter(id =>
+      ROLES[id] && ['Innocent', 'Meddler', 'Underling'].includes(ROLES[id].cls) && !stampedSet.has(id)
     ));
     const added = [];
     while (getTotalClueCount(run) < MAX_RUN_STAMPS && pool.length > 0) {
