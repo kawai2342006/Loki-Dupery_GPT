@@ -630,12 +630,15 @@ const SFX_CLIP_FILES = {
   knock3: 'assets/sfx/knock-3.mp3',
   locked: 'assets/sfx/door-locked.mp3',
   arrest: 'assets/sfx/arrest.mp3',
+  arrestHold: 'assets/sfx/arrest-hold.mp3',
+  arrestSlam: 'assets/sfx/arrest-slam.mp3',
   arrestFail: 'assets/sfx/arrest-fail.mp3',
 };
 const SFX_KNOCK_KEYS = ['knock1', 'knock2', 'knock3'];
 
 const SFX = (() => {
   let ctx = null, noiseBuf = null, primed = false, lastKnockIdx = -1;
+  let holdNode = null, holdToken = 0;
   const clipBufs = Object.create(null);
   const clipRaw = Object.create(null);
   const clipLoading = Object.create(null);
@@ -775,7 +778,78 @@ const SFX = (() => {
     playClip(SFX_KNOCK_KEYS[idx], 0.95, 0.03);
   }
   function playCuff(failed = false) {
-    playClip(failed ? 'arrestFail' : 'arrest', failed ? 0.85 : 0.95, 0.015);
+    playClip(failed ? 'arrestFail' : 'arrest', failed ? 0.90 : 0.95, 0.015);
+  }
+  function stopArrestHold(smooth = false) {
+    holdToken++;
+    const cur = holdNode;
+    holdNode = null;
+    if (!cur) return;
+    if (cur.ac && cur.src && cur.g) {
+      try {
+        const t = cur.ac.currentTime;
+        const fade = smooth ? 0.04 : 0.018;
+        cur.g.gain.cancelScheduledValues(t);
+        cur.g.gain.setValueAtTime(Math.max(0.0001, cur.g.gain.value), t);
+        cur.g.gain.exponentialRampToValueAtTime(0.0001, t + fade);
+        cur.src.stop(t + fade + 0.008);
+      } catch {
+        try { cur.src.stop(); } catch {}
+      }
+    }
+    if (cur.html) {
+      try { cur.html.pause(); cur.html.currentTime = 0; } catch {}
+    }
+  }
+  function startArrestHold() {
+    stopArrestHold(false);
+    if (!APP?.meta?.soundEnabled) return;
+    preloadClips();
+    const token = ++holdToken;
+    const ac = getCtx();
+    const buf = clipBufs.arrestHold;
+    const fireHtml = () => {
+      if (token !== holdToken || !APP?.meta?.soundEnabled || typeof Audio === 'undefined') return;
+      try {
+        const a = new Audio('./' + SFX_CLIP_FILES.arrestHold);
+        a.volume = 0.95;
+        a.playsInline = true;
+        holdNode = { ac: null, src: null, g: null, html: a };
+        a.addEventListener('ended', () => { if (holdNode && holdNode.html === a) holdNode = null; }, { once: true });
+        const p = a.play();
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+    };
+    if (ac && buf) {
+      const fireWeb = () => {
+        if (token !== holdToken || !APP?.meta?.soundEnabled) return;
+        try {
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.95, ac.currentTime);
+          src.connect(g).connect(ac.destination);
+          const node = { ac, src, g, html: null };
+          holdNode = node;
+          src.onended = () => { if (holdNode === node) holdNode = null; };
+          src.start(ac.currentTime + 0.002);
+        } catch {
+          fireHtml();
+        }
+      };
+      if (ac.state === 'running') { fireWeb(); return; }
+      try {
+        ac.resume().then(() => {
+          if (token !== holdToken) return;
+          if (ac.state === 'running') fireWeb(); else fireHtml();
+        }).catch(() => { if (token === holdToken) fireHtml(); });
+        return;
+      } catch {}
+    }
+    fireHtml();
+  }
+  function playCuffSlam() {
+    playClip('arrestSlam', 0.96, 0.015);
   }
   // Crisp electric spark chime for activating a role ability
   function playAbility(ac) {
@@ -932,6 +1006,9 @@ const SFX = (() => {
     knock: (blocked = false) => playKnock(blocked),
     locked: () => playKnock(true),
     cuff: (failed = false) => playCuff(failed),
+    startArrestHold,
+    stopArrestHold,
+    cuffSlam: () => playCuffSlam(),
     ability: () => run(playAbility),
     bell: (delaySec = 0) => run(ac => playBell(ac, delaySec)),
   };
@@ -1234,6 +1311,7 @@ function toggleSound(inTools = false) {
   } else {
     SFX.stopBell();
     SFX.stopGavel();
+    SFX.stopArrestHold(false);
   }
   if (inTools && APP.modal?.type === 'tools') refreshToolPanel();
   else render();
@@ -1311,9 +1389,9 @@ document.addEventListener('contextmenu',e=>{
   window.addEventListener('resize',resetOuterScroll);
 })();
 
-// Direct role-card gestures: double-tap to investigate or 2s hold to arrest any alive unarrested role without pre-selecting it.
+// Direct role-card gestures: double-tap to investigate or hold (~1.3s, synced with cuffs+bars buildup -> iron slam) to arrest any alive unarrested role.
 const cardGesture=(()=>{
-  const GAP=450, HOLD=2000, HOLD_ARM=280;
+  const GAP=450, HOLD_ARM=260, HOLD_AUDIO=1000, HOLD=HOLD_ARM+HOLD_AUDIO;
   let press=null, first=null, consumed=null;
   const find=e=>e.target.closest?.('[data-card-index]');
   const isLandscape=()=>isEffectiveLandscape();
@@ -1333,7 +1411,7 @@ const cardGesture=(()=>{
     document.querySelector(`[data-card-index="${first.idx}"]`)?.classList.remove('first-knock');
     first=null;
   }
-  function stop(){
+  function stop(completed=false){
     if(!press)return;
     clearTimeout(press.timer);
     clearTimeout(press.tick);
@@ -1341,6 +1419,7 @@ const cardGesture=(()=>{
     press.button.classList.remove('holding-arrest');
     press.button.style.removeProperty('--hold-ms');
     press.hint?.remove();
+    if(press.armed) SFX.stopArrestHold(completed);
     press=null;
   }
   function markConsumed(idx){
@@ -1348,7 +1427,7 @@ const cardGesture=(()=>{
   }
   function cancel(){
     if(press)markConsumed(press.idx);
-    stop();clearFirst();
+    stop(false);clearFirst();
   }
   function valid(p){
     return press===p && p.game===APP.game && p.tile===p.game.board[p.idx] &&
@@ -1362,9 +1441,9 @@ const cardGesture=(()=>{
   function finish(p){
     if(!valid(p))return cancel();
     markConsumed(p.idx);
-    stop();clearFirst();
+    stop(true);clearFirst();
     p.game.selectedIdx=p.idx;
-    commitArrest();
+    commitArrest(true);
   }
   function begin(e){
     if(press || e.isPrimary===false){cancel();return;}
@@ -1377,20 +1456,22 @@ const cardGesture=(()=>{
     const now=performance.now();
     const second=mode==='both' && first?.game===APP.game && first.idx===idx && first.kind===e.pointerType && now-first.time<=GAP;
     clearFirst();
-    const p=press={button,idx,mode,second,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
+    const p=press={button,idx,mode,second,armed:false,id:e.pointerId,x:e.clientX,y:e.clientY,start:now,
       game:APP.game,tile:APP.game.board[idx]};
     const hint=p.hint=document.createElement('div');
     hint.className='arrest-countdown';
     hint.setAttribute('role','status');
-    const update=seconds=>{hint.textContent=`逮捕 #${p.tile.addr} · ${seconds} 秒　放手取消`;};
-    update(2);
+    const update=label=>{hint.textContent=`逮捕 #${p.tile.addr} · ${label}　放手取消`;};
+    update('1.0 秒');
     p.arm=setTimeout(()=>{
       if(press!==p)return;
-      button.style.setProperty('--hold-ms',`${HOLD-HOLD_ARM}ms`);
+      p.armed=true;
+      button.style.setProperty('--hold-ms',`${HOLD_AUDIO}ms`);
       button.classList.add('holding-arrest');
       (document.getElementById('stage') || document.body).appendChild(hint);
+      SFX.startArrestHold();
     },HOLD_ARM);
-    p.tick=setTimeout(()=>{if(press===p)update(1);},1000);
+    p.tick=setTimeout(()=>{if(press===p)update('0.5 秒');},HOLD_ARM+500);
     p.timer=setTimeout(()=>{if(press===p)finish(p);},HOLD);
   }
   function release(e){
@@ -1580,12 +1661,19 @@ function onArrestSelected() {
   }
   commitArrest();
 }
-function commitArrest(){
+function commitArrest(fromHold=false){
   const g=APP.game;
   if(!g || g.status!=='playing' || g.pendingAbility || g.selectedIdx===null)return;
   g.confirmArrestIdx = null;
   const result=arrestTile(g, g.selectedIdx);
-  if(result && result.ok) SFX.cuff(Boolean(result.failed));
+  if(result && result.ok){
+    if(fromHold){
+      if(result.failed){ SFX.stopArrestHold(false); SFX.cuff(true); }
+      else SFX.cuffSlam();
+    }else{
+      SFX.cuff(Boolean(result.failed));
+    }
+  }
   saveMeta();
   render();
   if(result.penalty) showMisArrest(result.penalty);
@@ -2916,7 +3004,7 @@ function renderInspector(g, tile) {
   if (!tile) {
     return `<div class="inspector empty-insp">
       <div class="guide-top">${icon('search')}<b>選擇門牌</b></div>
-      <p>找出所有邪惡角色。直接連敲任一未調查門牌兩下即可調查；直接長按任一角色卡（含未調查）2 秒即可逮捕；點卡片右上角閃電發動技能。</p>
+      <p>找出所有邪惡角色。直接連敲任一未調查門牌兩下即可調查；直接長按任一角色卡（含未調查）約 1.3 秒即可逮捕；點卡片右上角閃電發動技能。</p>
       <div class="guide-row">${icon('search')}調查 <b>+2h</b></div>
       <div class="guide-row">${icon('chain')}逮捕 <b>+1h</b></div>
       <small>誤捕通常會扣 2 點聲望。</small>
@@ -3633,7 +3721,7 @@ function renderModal() {
           • <b>主線模式：</b>簡單模式（-0.17 難度，6–9 案，T7 起 4×4，無公眾動盪）、標準模式（6–10 案，T5 起 4×4，T7 起尾段公眾動盪）、挑戰模式（+0.15 難度，7–11 案，T3 起 4×4，T5 起第 1 案後即入負面局後池並於尾段觸發公眾動盪）。<br>
           • <b>調查（+2h）：</b>直接快速連敲任一未調查門牌兩下即可調查（無須先選中）。亦可先點選再按「調查」。<br>
           • <b>發動技能：</b>點擊角色卡右上角的閃電圖標，或按「發動技能」選擇目標。被逮捕後仍可使用未發動的技能。<br>
-          • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）2 秒即逮捕。提早放手或滑開可取消。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
+          • <b>逮捕（+1h）：</b>直接長按任一角色卡（未調查或已調查皆可，無須先選中）約 1.3 秒即逮捕（按住期間同步響起手銬鎖鏈與鐵柵滑門，完成瞬間重鐵牢門撞擊落鎖；中途放手即停止並取消）。也可用「逮捕」按鈕再確認。誤捕善良角色通常扣 2 聲望；聲望歸零即失敗。<br>
           • <b>偵探標記工具：</b>按時間左邊的「工具」，選好後按「完成」。用畫筆畫線，擦膠可擦走局部筆跡。圖釘可拖動，再點一次即可移除。切換回「操作」即可點選門牌。<br>
           • <b>調查筆記：</b>按上方日誌圖示，切換至「口供與標記」可按門牌比對線索，點選一項返回棋盤。<br>
           • <b>時間與現時標記：</b>選中任一角色卡或地點卡（鐘樓、犯罪現場、血跡）後，按「時間」可捲動選擇兩位數字，或按「現時」直接記錄當刻時間，以青色標在卡片頂部空白欄（不會影響口供文字排版）。<br>
@@ -3823,7 +3911,7 @@ document.addEventListener('fullscreenchange', () => {
 // A repeatable practice case for testing touch controls and offline use.
 // Using the practice slot keeps this fixture away from the player's campaign.
 function demoAction(){
-  return `<div class="demo-action"><p>試玩固定的 3×3 案件。可直接連敲任一門牌兩下調查，或直接長按任一角色卡 2 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
+  return `<div class="demo-action"><p>試玩固定的 3×3 案件。可直接連敲任一門牌兩下調查，或直接長按任一角色卡約 1.3 秒逮捕；點卡片右上角閃電發動技能；長按名單查看資料。#1 已預先加上「謊」作示範。離開後不會保留這局。</p>
     <button class="btn btn-primary btn-block" onclick="startRosterDemo()">試玩名單示範</button>
     <button class="btn btn-block judge-demo" onclick="startRosterDemo(true)">試看法官開庭</button></div>`;
 }
@@ -3888,7 +3976,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='20261225rea9';
+const offlineBuild='20261225rea10';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];

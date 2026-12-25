@@ -1,6 +1,6 @@
 // Scoped to the current Pages folder. Only app files listed below are served.
 const prefix='dupery-office:'+self.registration.scope+':';
-const nameOfCache=prefix+'20261225rea9';
+const nameOfCache=prefix+'20261225rea10';
 const shell=['index.html','assets/engine.js','assets/app.js','assets/symbols.js','assets/office.css'];
 const pictures=[
   "assets/locations.webp",
@@ -11,6 +11,8 @@ const pictures=[
   "assets/sfx/knock-3.mp3",
   "assets/sfx/door-locked.mp3",
   "assets/sfx/arrest.mp3",
+  "assets/sfx/arrest-hold.mp3",
+  "assets/sfx/arrest-slam.mp3",
   "assets/sfx/arrest-fail.mp3",
   "assets/icon-192.png",
   "assets/icon-512.png",
