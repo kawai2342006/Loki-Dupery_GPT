@@ -621,323 +621,26 @@ function makeGavelSample(rate) {
   return samples;
 }
 
-// Realistic procedural wooden door knock hit (hollow timber panel modes +
-// knuckle slap transient + dry office corridor early reflections).
-function makeDoorKnockHit(rate, seedInit = 41827, toneShift = 1.0) {
-  const samples = new Float32Array(Math.ceil(rate * 0.24));
-  let seed = seedInit >>> 0, lp1 = 0, lp2 = 0, lp3 = 0;
-  const tau = 2 * Math.PI;
-  // Hollow office wood door modes (cavity thump + panel body + veneer snap)
-  const modes = [
-    [114 * toneShift, 0.44, 0.046],
-    [176 * toneShift, 0.52, 0.038],
-    [278 * toneShift, 0.36, 0.028],
-    [436 * toneShift, 0.25, 0.021],
-    [688 * toneShift, 0.18, 0.015],
-    [1085 * toneShift, 0.14, 0.010],
-    [1640 * toneShift, 0.09, 0.007],
-    [2380 * toneShift, 0.05, 0.0045],
-  ];
-  const dry = new Float32Array(samples.length);
-  const a1 = Math.min(0.95, 16500 / rate);
-  const a2 = Math.min(0.95, 3400 / rate);
-  const a3 = Math.min(0.95, 780 / rate);
-  for (let i = 0; i < dry.length; i++) {
-    const t = i / rate;
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const n = seed / 2147483648 - 1;
-    lp1 += a1 * (n - lp1);
-    lp2 += a2 * (lp1 - lp2);
-    lp3 += a3 * (lp2 - lp3);
-    // Crisp knuckle skin-on-wood slap + mid-wood burst + muted hollow thud
-    const slap = (lp1 - lp2) * 0.72 * Math.exp(-t / 0.0028);
-    const woody = (lp2 - lp3) * 0.96 * Math.exp(-t / 0.0085);
-    const thud = lp3 * 0.58 * Math.exp(-t / 0.022);
-    // Slight compliant pitch bend right at impact
-    const bend = t + 0.00048 * (1 - Math.exp(-t / 0.0065));
-    let x = slap + woody + thud;
-    for (const [hz, vol, dec] of modes) {
-      x += vol * Math.sin(tau * hz * bend) * Math.exp(-t / dec);
-    }
-    const attack = Math.min(1, t / 0.0009);
-    dry[i] = Math.tanh(x * 1.08) * attack;
-  }
-  samples.set(dry);
-  // Tight noir office hallway early reflections
-  const refs = [
-    [0.013, 0.16], [0.021, -0.11], [0.033, 0.085],
-    [0.047, -0.062], [0.066, 0.044], [0.092, -0.028], [0.126, 0.017],
-  ];
-  for (const [time, w] of refs) {
-    const d = Math.round(rate * time);
-    for (let i = d; i < samples.length; i++) samples[i] += dry[i - d] * w;
-  }
-  return samples;
-}
-
-// Delicate brass office door latch click (heard softly when a suspect answers)
-function makeDoorLatchSample(rate) {
-  const samples = new Float32Array(Math.ceil(rate * 0.14));
-  let seed = 73191, lp = 0, hp = 0;
-  const tau = 2 * Math.PI;
-  const aLp = Math.min(0.95, 19000 / rate);
-  const aHp = Math.min(0.95, 4200 / rate);
-  const clicks = [
-    { at: 0.0,   amp: 0.52, pitch: 1.0,  dec: 0.008 },
-    { at: 0.038, amp: 0.78, pitch: 1.14, dec: 0.012 },
-  ];
-  for (let i = 0; i < samples.length; i++) {
-    const t = i / rate;
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const n = seed / 2147483648 - 1;
-    lp += aLp * (n - lp);
-    hp += aHp * (lp - hp);
-    const grit = lp - hp;
-    let x = 0;
-    for (const c of clicks) {
-      const dt = t - c.at;
-      if (dt < 0) continue;
-      const env = Math.exp(-dt / c.dec) * Math.min(1, dt / 0.0005);
-      x += c.amp * (
-        grit * 0.55 * Math.exp(-dt / 0.0035) +
-        (0.32 * Math.sin(tau * 1860 * c.pitch * dt) +
-         0.26 * Math.sin(tau * 3190 * c.pitch * dt) +
-         0.16 * Math.sin(tau * 4720 * c.pitch * dt) +
-         0.24 * Math.sin(tau * 215 * dt) * Math.exp(-dt / 0.016)) * env
-      );
-    }
-    samples[i] = Math.tanh(x * 0.9);
-  }
-  return samples;
-}
-
-// Locked brass doorknob jiggle / deadbolt rattle (for Landlord/Fugitive/Wanderer/Hermit/Travel Agent)
-function makeDoorLockedSample(rate) {
-  const samples = new Float32Array(Math.ceil(rate * 0.34));
-  let seed = 88213, lp = 0, bp = 0;
-  const tau = 2 * Math.PI;
-  const a1 = Math.min(0.95, 14000 / rate);
-  const a2 = Math.min(0.95, 2200 / rate);
-  const hits = [
-    { at: 0.000, amp: 0.72, p: 0.96 },
-    { at: 0.052, amp: 0.55, p: 1.08 },
-    { at: 0.145, amp: 0.86, p: 0.92 },
-    { at: 0.198, amp: 0.62, p: 1.05 },
-  ];
-  const dry = new Float32Array(samples.length);
-  for (let i = 0; i < dry.length; i++) {
-    const t = i / rate;
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const n = seed / 2147483648 - 1;
-    lp += a1 * (n - lp);
-    bp += a2 * (lp - bp);
-    const metal = lp - bp;
-    let x = 0;
-    for (const h of hits) {
-      const dt = t - h.at;
-      if (dt < 0) continue;
-      const att = Math.min(1, dt / 0.0008);
-      x += h.amp * att * (
-        metal * 0.65 * Math.exp(-dt / 0.007) +
-        0.38 * Math.sin(tau * 158 * h.p * dt) * Math.exp(-dt / 0.022) +
-        0.24 * Math.sin(tau * 980 * h.p * dt) * Math.exp(-dt / 0.015) +
-        0.26 * Math.sin(tau * 1940 * h.p * dt) * Math.exp(-dt / 0.012) +
-        0.18 * Math.sin(tau * 3340 * h.p * dt) * Math.exp(-dt / 0.009)
-      );
-    }
-    dry[i] = Math.tanh(x * 0.95);
-  }
-  samples.set(dry);
-  for (const [time, w] of [[0.015, 0.14], [0.031, -0.08], [0.054, 0.04]]) {
-    const d = Math.round(rate * time);
-    for (let i = d; i < samples.length; i++) samples[i] += dry[i - d] * w;
-  }
-  return samples;
-}
-
-// Heavy arrest Foley: steel handcuff chain clinks + ratchet snap + iron cell gate slam
-// (with precinct stone hallway reverb; pure procedural physical modeling).
-function makeArrestFoleySample(rate, includeGate = true) {
-  const dur = includeGate ? 0.88 : 0.28;
-  const samples = new Float32Array(Math.ceil(rate * dur));
-  let seed = includeGate ? 55421 : 61209;
-  let lpHi = 0, lpMid = 0, lpLow = 0;
-  const tau = 2 * Math.PI;
-  const aHi = Math.min(0.95, 22000 / rate);
-  const aMid = Math.min(0.95, 5200 / rate);
-  const aLow = Math.min(0.95, 1100 / rate);
-
-  // Stage 1a: Steel chain link jingles
-  const links = [
-    { at: 0.004, amp: 0.36, p: 0.95, dec: 0.024 },
-    { at: 0.029, amp: 0.44, p: 1.07, dec: 0.028 },
-    { at: 0.056, amp: 0.38, p: 0.91, dec: 0.022 },
-    { at: 0.081, amp: 0.48, p: 1.13, dec: 0.030 },
-  ];
-  // Stage 1b: Handcuff ratchet teeth zip + locking pawl snap
-  const teeth = [
-    { at: 0.104, amp: 0.42, p: 0.96 },
-    { at: 0.123, amp: 0.48, p: 1.04 },
-    { at: 0.141, amp: 0.54, p: 1.12 },
-    { at: 0.158, amp: 0.60, p: 1.20 },
-  ];
-  const snapAt = 0.184;
-
-  // Stage 2: Heavy iron cell gate slide + massive slam + latch rebound clank
-  const slideStart = 0.215, slideEnd = 0.264;
-  const slamAt = 0.266;
-  const reboundAt = 0.324;
-  const ironModes = [
-    [66,   0.52, 0.135],
-    [112,  0.48, 0.120],
-    [174,  0.34, 0.105],
-    [248,  0.26, 0.150],
-    [396,  0.22, 0.175],
-    [618,  0.19, 0.165],
-    [892,  0.16, 0.145],
-    [1345, 0.14, 0.115],
-    [1990, 0.11, 0.085],
-    [2810, 0.08, 0.058],
-    [3940, 0.05, 0.036],
-  ].map(([hz, vol, dec]) => {
-    const e = Math.exp(-1 / (rate * dec)), w = tau * hz / rate;
-    return { vol, c: Math.cos(w) * e, s: Math.sin(w) * e, re: 0, im: 1 };
-  });
-  const chainModes = [2410, 3230, 4680, 6190, 8140];
-  const slamIdx = Math.floor(slamAt * rate);
-
-  const dry = new Float32Array(samples.length);
-  for (let i = 0; i < dry.length; i++) {
-    const t = i / rate;
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const n = seed / 2147483648 - 1;
-    lpHi += aHi * (n - lpHi);
-    lpMid += aMid * (lpHi - lpMid);
-    lpLow += aLow * (lpMid - lpLow);
-    const hiss = lpHi - lpMid;
-    const midN = lpMid - lpLow;
-    let x = 0;
-
-    // Chain clinks (0..0.21s)
-    if (t < 0.21) {
-      for (const lk of links) {
-        const dt = t - lk.at;
-        if (dt < 0 || dt > 0.11) continue;
-        const att = Math.min(1, dt / 0.0006);
-        const env = Math.exp(-dt / lk.dec) * att;
-        let ring = hiss * 0.42 * Math.exp(-dt / 0.0055);
-        for (let m = 0; m < chainModes.length; m++) {
-          ring += (0.20 / (1 + m * 0.32)) * Math.sin(tau * chainModes[m] * lk.p * dt) * env;
-        }
-        x += lk.amp * ring;
-      }
-    }
-
-    // Ratchet clicks (0.104..0.205s)
-    if (t >= 0.104 && t < 0.205) {
-      for (const th of teeth) {
-        const dt = t - th.at;
-        if (dt < 0 || dt > 0.036) continue;
-        const att = Math.min(1, dt / 0.0004);
-        x += th.amp * att * (
-          hiss * 0.58 * Math.exp(-dt / 0.0038) +
-          (0.28 * Math.sin(tau * 3350 * th.p * dt) +
-           0.22 * Math.sin(tau * 5180 * th.p * dt)) * Math.exp(-dt / 0.0085)
-        );
-      }
-    }
-
-    // Handcuff lock snap
-    if (t >= snapAt && t < snapAt + 0.15) {
-      const dt = t - snapAt;
-      const att = Math.min(1, dt / 0.0005);
-      const bend = dt + 0.0003 * (1 - Math.exp(-dt / 0.006));
-      x += 0.85 * att * (
-        hiss * 0.55 * Math.exp(-dt / 0.006) +
-        midN * 0.48 * Math.exp(-dt / 0.011) +
-        0.34 * Math.sin(tau * 360 * bend) * Math.exp(-dt / 0.018) +
-        0.24 * Math.sin(tau * 1890 * dt) * Math.exp(-dt / 0.042) +
-        0.19 * Math.sin(tau * 3140 * dt) * Math.exp(-dt / 0.032) +
-        0.13 * Math.sin(tau * 5240 * dt) * Math.exp(-dt / 0.022)
-      );
-    }
-
-    if (includeGate) {
-      // Brief iron rail friction right before slam
-      if (t >= slideStart && t <= slideEnd) {
-        const u = (t - slideStart) / (slideEnd - slideStart);
-        const env = Math.sin(Math.PI * u);
-        x += 0.24 * env * (
-          midN * 0.72 +
-          0.25 * Math.sin(tau * (780 + 340 * u) * t) +
-          0.14 * Math.sin(tau * (1540 + 420 * u) * t)
-        );
-      }
-
-      // Main heavy iron prison gate slam (fast 2D damped-phasor modal bank)
-      if (i >= slamIdx) {
-        const dt = t - slamAt;
-        const att = dt < 0.0012 ? dt / 0.0012 : 1;
-        let g = dt < 0.22
-          ? (hiss * 0.52 * Math.exp(-dt / 0.009) +
-             midN * 0.85 * Math.exp(-dt / 0.022) +
-             lpLow * 0.92 * Math.exp(-dt / 0.045))
-          : 0;
-        for (let m = 0; m < ironModes.length; m++) {
-          const md = ironModes[m];
-          const re = md.re * md.c - md.im * md.s;
-          const im = md.re * md.s + md.im * md.c;
-          md.re = re; md.im = im;
-          g += md.vol * re;
-        }
-        x += 0.92 * att * g;
-      }
-
-      // Secondary heavy steel latch catch rebound ("咔！")
-      if (t >= reboundAt && t < reboundAt + 0.30) {
-        const dt = t - reboundAt;
-        const att = dt < 0.0008 ? dt / 0.0008 : 1;
-        x += 0.52 * att * (
-          hiss * 0.45 * Math.exp(-dt / 0.008) +
-          midN * 0.55 * Math.exp(-dt / 0.016) +
-          0.30 * Math.sin(tau * 185 * dt) * Math.exp(-dt / 0.042) +
-          0.22 * Math.sin(tau * 760 * dt) * Math.exp(-dt / 0.068) +
-          0.18 * Math.sin(tau * 1680 * dt) * Math.exp(-dt / 0.052) +
-          0.12 * Math.sin(tau * 3120 * dt) * Math.exp(-dt / 0.032)
-        );
-      }
-    }
-
-    dry[i] = Math.tanh(x * 0.96);
-  }
-
-  samples.set(dry);
-  // Precinct corridor / cell-block stone reflections
-  const reflections = includeGate
-    ? [[0.019, 0.21], [0.031, -0.15], [0.049, 0.13], [0.074, -0.10],
-       [0.108, 0.08], [0.149, -0.06], [0.198, 0.045], [0.262, -0.030], [0.335, 0.018]]
-    : [[0.014, 0.15], [0.026, -0.09], [0.044, 0.05]];
-  for (const [time, w] of reflections) {
-    const d = Math.round(rate * time);
-    for (let i = d; i < samples.length; i++) samples[i] += dry[i - d] * w;
-  }
-  // Gentle peak normalization so phone/headphone speakers stay crisp without clipping
-  let peak = 0;
-  for (let i = 0; i < samples.length; i++) {
-    const a = Math.abs(samples[i]);
-    if (a > peak) peak = a;
-  }
-  if (peak > 0.9) {
-    const sc = 0.9 / peak;
-    for (let i = 0; i < samples.length; i++) samples[i] *= sc;
-  }
-  return samples;
-}
+// Real CC0 (Public Domain) Foley audio clips for Door Knock, Locked Door & Arrest
+// Sources (all Freesound CC0 1.0): Flem0527 (#629986, #629987), ripper351 (#151088),
+// CastIronCarousel (#216873), Mbytemama93 (#666608), endritprenku (#613498), TurtleLG (#80449).
+const SFX_CLIP_FILES = {
+  knock1: 'assets/sfx/knock-1.mp3',
+  knock2: 'assets/sfx/knock-2.mp3',
+  knock3: 'assets/sfx/knock-3.mp3',
+  locked: 'assets/sfx/door-locked.mp3',
+  arrest: 'assets/sfx/arrest.mp3',
+  arrestFail: 'assets/sfx/arrest-fail.mp3',
+};
+const SFX_KNOCK_KEYS = ['knock1', 'knock2', 'knock3'];
 
 const SFX = (() => {
-  let ctx = null, noiseBuf = null, primed = false;
-  let knockBufs = null, knockRate = 0, lastKnockVar = -1;
-  let latchBuf = null, lockedBuf = null, arrestBuf = null, arrestFailBuf = null;
+  let ctx = null, noiseBuf = null, primed = false, lastKnockIdx = -1;
+  const clipBufs = Object.create(null);
+  const clipRaw = Object.create(null);
+  const clipLoading = Object.create(null);
+  let preloadStarted = false;
+
   function getCtx() {
     if (ctx) return ctx;
     const AC = typeof window !== 'undefined' && (window.AudioContext || window.webkitAudioContext);
@@ -954,30 +657,85 @@ const SFX = (() => {
     noiseBuf = buf;
     return buf;
   }
-  function toBuf(ac, wave) {
-    const buf = ac.createBuffer(1, wave.length, ac.sampleRate);
-    buf.getChannelData(0).set(wave);
-    return buf;
+  function decodeOne(ac, key) {
+    if (!ac || clipBufs[key] || !clipRaw[key]) return;
+    try {
+      const copy = clipRaw[key].slice(0);
+      const p = ac.decodeAudioData(copy, buf => { clipBufs[key] = buf; }, () => {});
+      if (p && typeof p.then === 'function') p.then(buf => { if (buf) clipBufs[key] = buf; }).catch(() => {});
+    } catch {}
   }
-  function ensureDoorBufs(ac) {
-    if (knockBufs && knockRate === ac.sampleRate) return;
-    knockRate = ac.sampleRate;
-    knockBufs = [
-      toBuf(ac, makeDoorKnockHit(ac.sampleRate, 41827, 0.95)),
-      toBuf(ac, makeDoorKnockHit(ac.sampleRate, 52913, 1.00)),
-      toBuf(ac, makeDoorKnockHit(ac.sampleRate, 63709, 1.06)),
-    ];
-    latchBuf = toBuf(ac, makeDoorLatchSample(ac.sampleRate));
-    lockedBuf = toBuf(ac, makeDoorLockedSample(ac.sampleRate));
+  function fetchClip(key) {
+    if (clipBufs[key] || clipRaw[key] || clipLoading[key]) return;
+    if (typeof fetch !== 'function' || typeof location === 'undefined' || !/^https?:$/.test(location.protocol)) return;
+    const url = './' + SFX_CLIP_FILES[key];
+    clipLoading[key] = true;
+    fetch(url).then(r => (r.ok ? r.arrayBuffer() : null)).then(ab => {
+      clipLoading[key] = false;
+      if (!ab) return;
+      clipRaw[key] = ab;
+      const ac = getCtx();
+      if (ac) decodeOne(ac, key);
+    }).catch(() => { clipLoading[key] = false; });
   }
-  function ensureArrestBufs(ac) {
-    if (arrestBuf && arrestBuf.sampleRate === ac.sampleRate) return;
-    arrestBuf = toBuf(ac, makeArrestFoleySample(ac.sampleRate, true));
-    arrestFailBuf = toBuf(ac, makeArrestFoleySample(ac.sampleRate, false));
+  function preloadClips() {
+    if (!preloadStarted) {
+      preloadStarted = true;
+      for (const key of Object.keys(SFX_CLIP_FILES)) fetchClip(key);
+    }
+    const ac = getCtx();
+    if (ac) {
+      for (const key of Object.keys(SFX_CLIP_FILES)) {
+        if (!clipBufs[key] && clipRaw[key]) decodeOne(ac, key);
+      }
+    }
+  }
+  function playHtmlAudio(key, vol = 0.92) {
+    if (typeof Audio === 'undefined') return false;
+    try {
+      const a = new Audio('./' + SFX_CLIP_FILES[key]);
+      a.volume = Math.max(0, Math.min(1, vol));
+      a.playsInline = true;
+      const p = a.play();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+      return true;
+    } catch {
+      return false;
+    }
+  }
+  function playClip(key, vol = 0.92, rateJitter = 0.0) {
+    if (!APP?.meta?.soundEnabled) return;
+    preloadClips();
+    const ac = getCtx();
+    const buf = clipBufs[key];
+    if (ac && buf) {
+      const fire = () => {
+        try {
+          const src = ac.createBufferSource();
+          src.buffer = buf;
+          if (rateJitter > 0) src.playbackRate.value = 1 + (Math.random() * 2 - 1) * rateJitter;
+          const g = ac.createGain();
+          g.gain.value = vol;
+          src.connect(g).connect(ac.destination);
+          src.start(ac.currentTime + 0.002);
+        } catch {
+          playHtmlAudio(key, vol);
+        }
+      };
+      if (ac.state === 'running') { fire(); return; }
+      try {
+        ac.resume().then(() => { if (ac.state === 'running') fire(); else playHtmlAudio(key, vol); })
+          .catch(() => { playHtmlAudio(key, vol); });
+        return;
+      } catch {}
+    }
+    // Immediate playback when opened via file:// or while WebAudio buffer is decoding
+    playHtmlAudio(key, vol);
   }
   function unlock() {
     if (!APP?.meta?.soundEnabled) return;
     const ac = getCtx();
+    preloadClips();
     if (!ac) return;
     try {
       if (ac.state !== 'running') ac.resume().catch(() => {});
@@ -1006,75 +764,18 @@ const SFX = (() => {
       }
     } catch {}
   }
-  // Multi-variant wooden office door knock (6 natural rhythms + subtle door unlatch)
-  const KNOCK_PATTERNS = [
-    // [offsetSec, vol, rateShift, bufIdx]
-    [[0.000, 0.86, 0.97, 0], [0.132, 1.00, 1.03, 1]],
-    [[0.000, 0.84, 0.98, 1], [0.114, 0.94, 1.02, 2], [0.240, 1.00, 0.99, 0]],
-    [[0.000, 0.92, 0.94, 0], [0.158, 0.98, 1.01, 1]],
-    [[0.000, 0.80, 1.03, 2], [0.104, 0.90, 1.06, 1], [0.224, 0.96, 1.00, 2]],
-    [[0.000, 0.90, 0.96, 1], [0.142, 0.86, 0.99, 0], [0.286, 1.00, 1.04, 1]],
-    [[0.000, 0.88, 1.01, 2], [0.126, 0.98, 0.97, 0]],
-  ];
-  function playKnock(ac, blocked = false) {
-    ensureDoorBufs(ac);
-    const now = ac.currentTime + 0.006;
-    const master = ac.createGain();
-    master.gain.setValueAtTime(0.94, now);
-    master.connect(ac.destination);
-
-    // Pick a knock variation different from last time
-    let v = Math.floor(Math.random() * KNOCK_PATTERNS.length);
-    if (v === lastKnockVar) v = (v + 1) % KNOCK_PATTERNS.length;
-    lastKnockVar = v;
-    const pattern = blocked ? KNOCK_PATTERNS[0] : KNOCK_PATTERNS[v];
-    const doorPitch = (blocked ? 0.93 : 1.0) * (0.97 + Math.random() * 0.06);
-
-    let lastOffset = 0;
-    for (const [off, vol, rShift, bIdx] of pattern) {
-      const jitter = off === 0 ? 0 : (Math.random() - 0.5) * 0.012;
-      const t = now + Math.max(0, off + jitter);
-      lastOffset = Math.max(lastOffset, off);
-      const src = ac.createBufferSource();
-      src.buffer = knockBufs[bIdx];
-      src.playbackRate.value = doorPitch * rShift;
-      const g = ac.createGain();
-      g.gain.value = vol * (blocked ? 0.84 : 1.0);
-      src.connect(g).connect(master);
-      src.start(t);
-    }
-
+  function playKnock(blocked = false) {
     if (blocked) {
-      // Locked door: brass doorknob rattle / deadbolt clack after knock
-      const lockSrc = ac.createBufferSource();
-      lockSrc.buffer = lockedBuf;
-      lockSrc.playbackRate.value = 0.97 + Math.random() * 0.06;
-      const lg = ac.createGain();
-      lg.gain.value = 0.72;
-      lockSrc.connect(lg).connect(master);
-      lockSrc.start(now + lastOffset + 0.13);
-    } else {
-      // Suspect answers: subtle brass latch click as the door cracks open
-      const latchSrc = ac.createBufferSource();
-      latchSrc.buffer = latchBuf;
-      latchSrc.playbackRate.value = 0.96 + Math.random() * 0.08;
-      const lg = ac.createGain();
-      lg.gain.value = 0.34;
-      latchSrc.connect(lg).connect(master);
-      latchSrc.start(now + lastOffset + 0.135);
+      playClip('locked', 0.92, 0.02);
+      return;
     }
+    let idx = Math.floor(Math.random() * SFX_KNOCK_KEYS.length);
+    if (idx === lastKnockIdx) idx = (idx + 1) % SFX_KNOCK_KEYS.length;
+    lastKnockIdx = idx;
+    playClip(SFX_KNOCK_KEYS[idx], 0.95, 0.03);
   }
-  // Heavy steel handcuffs + chain clinks + iron prison cell gate slam
-  function playCuff(ac, failed = false) {
-    ensureArrestBufs(ac);
-    const now = ac.currentTime + 0.006;
-    const src = ac.createBufferSource();
-    src.buffer = failed ? arrestFailBuf : arrestBuf;
-    src.playbackRate.value = 0.97 + Math.random() * 0.06;
-    const g = ac.createGain();
-    g.gain.value = failed ? 0.72 : 0.92;
-    src.connect(g).connect(ac.destination);
-    src.start(now);
+  function playCuff(failed = false) {
+    playClip(failed ? 'arrestFail' : 'arrest', failed ? 0.85 : 0.95, 0.015);
   }
   // Crisp electric spark chime for activating a role ability
   function playAbility(ac) {
@@ -1219,14 +920,18 @@ const SFX = (() => {
   if (typeof document !== 'undefined') {
     document.addEventListener('pointerdown', unlock, { capture: true, passive: true });
   }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('load', () => { if (APP?.meta?.soundEnabled) preloadClips(); });
+  }
   return {
     getCtx,
     unlock,
+    preloadClips,
     gavel, stopGavel,
     stopBell,
-    knock: (blocked = false) => run(ac => playKnock(ac, blocked)),
-    locked: () => run(ac => playKnock(ac, true)),
-    cuff: (failed = false) => run(ac => playCuff(ac, failed)),
+    knock: (blocked = false) => playKnock(blocked),
+    locked: () => playKnock(true),
+    cuff: (failed = false) => playCuff(failed),
     ability: () => run(playAbility),
     bell: (delaySec = 0) => run(ac => playBell(ac, delaySec)),
   };
@@ -3915,11 +3620,11 @@ function renderModal() {
       </div>
       <div class="codex-item">
         <div class="codex-item-head"><strong>操作音效</strong>
-        <div style="display:flex;gap:6px;align-items:center">
-          ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽敲門</button><button class="btn btn-sm" onclick="SFX.cuff()">試聽逮捕</button>`:''}
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">
+          ${APP.meta.soundEnabled?`<button class="btn btn-sm" onclick="SFX.knock()">試聽敲門</button><button class="btn btn-sm" onclick="SFX.locked()">試聽鎖門</button><button class="btn btn-sm" onclick="SFX.cuff()">試聽逮捕</button>`:''}
           <button class="btn btn-sm ${APP.meta.soundEnabled?'btn-good':''}" aria-pressed="${APP.meta.soundEnabled}" onclick="toggleSound()">${APP.meta.soundEnabled?'已開啟 ✓':'已關閉'}</button>
         </div></div>
-        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'多變體木門敲門／鎖門聲、手銬鎖鏈＋鐵牢門逮捕聲、發動技能、法槌（2 下）與鐘樓響鐘（3 下）皆為純本機物理建模合成，離線可用。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
+        <div class="codex-item-desc dim">${APP.meta.soundEnabled?'採用真實錄音 CC0 音效（3 款木門敲門、鎖門把手、手銬鎖鏈＋重鐵牢門撞擊），並搭配法槌與鐘樓音效，支援離線快取播放。遊戲內亦可從「工具」切換。':'目前已關閉操作音效，可隨時於此處或遊戲內「工具」重新開啟。'}</div>
       </div>
       <div class="codex-item">
         <strong>基本操作與規則</strong>
@@ -4183,7 +3888,7 @@ function storageHint(){
   return '目前無法在本機儲存。關閉畫面後有機會失去進度，建議先試快速單局。';
 }
 // The local single-file edition replaces this installation code at build time.
-const offlineBuild='20261225rea8';
+const offlineBuild='20261225rea9';
 let offlineState='waiting';
 function offlineLabel(){
   return ({waiting:'準備離線',ready:'離線就緒',partial:'圖案未齊',failed:'離線檢查'})[offlineState];
@@ -4225,7 +3930,7 @@ async function verifyFlight(repair){
     if(!(await caches.keys()).includes(name))throw Error('version pending');
     const cache=await caches.open(name);
     const core=['index.html','assets/app.js','assets/symbols.js','assets/engine.js','assets/office.css'];
-    const art=['assets/office.webp','assets/locations.webp','assets/obscured.svg','assets/bgm.mp3', ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
+    const art=['assets/office.webp','assets/locations.webp','assets/obscured.svg','assets/bgm.mp3',...Object.values(SFX_CLIP_FILES), ...ROLE_LIST.map(r=>'assets/roles/'+r.id.toLowerCase().replace(/ /g,'-')+'.svg')];
     const entries=new Set((await cache.keys()).map(request=>request.url));
     const local=file=>new URL(file,base).href;
     const missing=core.concat(art).filter(file=>!entries.has(local(file)));
